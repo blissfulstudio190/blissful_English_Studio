@@ -6,7 +6,35 @@ window.studioFriends=(()=>{
  dialog.append(header,body,status);
  const line=(...nodes)=>{const row=make('div','friend-line');row.append(...nodes);return row};
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
- let waterPopup,waterOwner;
+ let waterPopup,waterOwner,waterDayTimer;
+ // Seoul calendar days, not elapsed 24 hours. No API polling, and a stale tab
+ // never authorizes watering: the server still enforces owner/day/visitor.
+ const dayMillis=86400000,seoulOffset=9*3600000;
+ function releaseDailyWater(){
+  clearTimeout(waterDayTimer);waterDayTimer=undefined;
+  const today=seoulDayKey();
+  for(const b of document.querySelectorAll('button[data-garden-water-day]')){
+   if(b.dataset.gardenWaterDay!==today){
+    delete b.dataset.gardenWaterDay;b.disabled=false;
+    b.setAttribute('aria-label','물주기');b.title='물주기';
+    if(b.dataset.gardenWaterText==='1')b.textContent='물주기';
+   }
+  }
+  if(document.querySelector('button[data-garden-water-day]'))scheduleWaterDay()
+ }
+ function scheduleWaterDay(){
+  if(waterDayTimer!==undefined)return;
+  waterDayTimer=setTimeout(releaseDailyWater,dayMillis-(Date.now()+seoulOffset)%dayMillis+50)
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)releaseDailyWater()});
+ addEventListener('pageshow',releaseDailyWater);
+ function dailyWaterButton(b,watered,day=seoulDayKey(),words=false){
+  const done=!!watered&&day===seoulDayKey();
+  const title=done?(words?'오늘 물주기 완료':'물주기 완료'):'물주기';
+  b.disabled=done;b.setAttribute('aria-label',title);b.title=title;
+  if(words){b.dataset.gardenWaterText='1';b.textContent=title}
+  if(done){b.dataset.gardenWaterDay=day;scheduleWaterDay()}
+ }
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
  function showWaterMessage(d,plant,previousWilt,invite,share,confirmed=false,text=''){
   const message=d.water_message||(confirmed?['Watering complete.','물주기를 완료했어요.']:null);
@@ -400,7 +428,7 @@ window.studioFriends=(()=>{
     };
     if(!d.mine&&qaIdentity().startsWith('student:'))confirmWater(d,box.querySelector('svg'),text=>commit(text,true));
     else await commit()
-   },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
+   },'primary');dailyWaterButton(water,d.watered,seoulDayKey(),true);water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   box.append(togetherLine(d));
   shared??=shelf(d);body.append(waters?.section||'');
@@ -762,7 +790,7 @@ window.studioFriends=(()=>{
    // Reserve the room immediately. A journal needs the painted silhouette
    // for its text, and the current member's pots must be keyboard-ready.
    const lazy=shownHere===onPage&&!item.mine&&!item.journal?.hook&&!item.pot_cycles?.length;
-   let picture=greenhouseScene(item,revealGreenhouse,lazy);
+   let waterDay=seoulDayKey(),picture=greenhouseScene(item,revealGreenhouse,lazy);
    const writing=journalLine(item,()=>shownHere()&&box.isConnected),frame=make('div','garden-frame'+(writing?' has-line':''));
    frame.append(picture,writing?.line||'');
    const perch=writing?perchLine(frame,writing.line):()=>{};
@@ -786,7 +814,7 @@ window.studioFriends=(()=>{
       if(!surface.valid(id))return;
       const r=await rpc('water',{code:item.code,...(confirmed?{encouragement:text}:{})});if(!surface.valid(id))return;
       const previousWilt=item.wilt;
-      const {water_message,water_added,encouragement_page,...garden}=r;Object.assign(item,garden);
+      const {water_message,water_added,encouragement_page,...garden}=r;Object.assign(item,garden);waterDay=seoulDayKey();
       const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
       if(item.mine)refreshGarden();changed();
       if(encouragement_page)talk?.apply(encouragement_page);
@@ -796,8 +824,8 @@ window.studioFriends=(()=>{
      if(!item.mine&&qaIdentity().startsWith('student:'))confirmWater(item,picture.querySelector('.growing>svg'),text=>commit(text,true));
      else await commit()
     },'garden-post-water');
-    water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
-    water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
+    dailyWaterButton(water,item.watered,waterDay);
+    water.replaceChildren(teacherActionIcon('water-drop'));
     if(item.mine){
      actions.replaceChildren(water,count,writing?'':journalLink(item),decorate||'');
      if(shownHere===onFeed){mineHead=head;if(box.isConnected)placeScope()}
@@ -1107,9 +1135,8 @@ window.studioFriends=(()=>{
       window.studioStories?()=>studioStories.share('garden'):null)
     }
    }catch(e){if(who===qaIdentity()&&b.isConnected){b.classList.remove('garden-water-filling');stripSaid.textContent=e.message}}
-  },'primary');water.disabled=!!d.watered;water.classList.add('garden-water-button','garden-water-icon');
+  },'primary');dailyWaterButton(water,d.watered);water.classList.add('garden-water-button','garden-water-icon');
   // A picture instead of words; the name stays for assistive technology and as a tooltip.
-  water.setAttribute('aria-label',water.textContent);water.title=water.textContent;
   water.replaceChildren(teacherActionIcon('water-drop'));
   strip.dataset.owner=qaIdentity();mounted=d;butterflies(!!d.party);
   // Who can see this Greenhouse is always in view here, and changes in place.
