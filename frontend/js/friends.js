@@ -628,8 +628,36 @@ window.studioFriends=(()=>{
   myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());
   lists.garden?.replaceChildren(...parts)
  }
- // Treedays opens my own garden; other gardens and stories load only when I choose 둘러보기.
+ // Treedays opens a member's own garden or a synthetic preview; only 둘러보기 loads the public feed.
  let gardenTabs,ownBoard,ownRun=0;
+ const gardenMode=()=>member()?'member':qaIdentity()==='teacher'?'teacher':'guest';
+ function demoGarden(active){
+  const card=make('article','garden-post garden-mine'),head=make('div','garden-post-head'),frame=make('div','garden-frame'),intro=make('div','friend-line garden-feed-own');
+  card.dataset.gardenDemo='';card.setAttribute('aria-label','체험용 정원');head.append(make('strong','','체험용 정원'));
+  const picture=greenhouseScene({phase:57,seed:20270102,variety_offset:4,pots:[],growing_place:0,look:{sky:'day-1',pot:'white'},wilt:0,watered:false},revealGreenhouse);
+  frame.append(picture);card.append(head,frame);
+  if(gardenMode()==='guest')intro.append(make('span','','로그인하면 나만의 정원을 키울 수 있어요.'),button('로그인','primary',()=>{pendingStudentView='neighborsPage';view('loginPage')}));
+  // This is a sample plant, not another student's garden. Use only text already explicitly public on Favbread.
+  void (async()=>{
+   try{
+    const d=await studioJsonRequest('diary/community?page=1',undefined,undefined,{noStore:true});
+    if(!active()||!card.isConnected)return;
+    const post=d.items?.find(x=>x.visibility==='public'&&x.post_key&&x.corrected?.trim());
+    if(!post)return;
+    const text=post.corrected.replace(/\s+/g,' ').trim(),words=make('span','',text.length>76?text.slice(0,76).trimEnd()+'…':text);
+    const bubble=button('','garden-line',async()=>{
+     if(!active())return;
+     if(!window.studioSevenBeatitudes)await ensureStudioScripts(null,true);
+     if(active())window.studioSevenBeatitudes?.openPost(post.post_key)
+    });
+    words.lang=/[가-힣]/.test(text)?'ko':'en';bubble.append(words);
+    if(post.topic_title){const title=make('strong','',post.topic_title);title.lang=/[가-힣]/.test(post.topic_title)?'ko':'en';bubble.prepend(title)}
+    bubble.setAttribute('aria-label','전체 공개 일기 읽기: '+words.textContent);
+    frame.classList.add('has-line');frame.append(bubble);perchLine(frame,bubble)
+   }catch{/* The demo still works when no public entry can be loaded. */}
+  })();
+  return intro.childElementCount?[card,intro]:[card]
+ }
  function showGardens(mine){
   if(!gardenTabs)return;
   ownRun++;ownBoard.hidden=!mine;pageHost.querySelector('#neighborsBoard').hidden=mine;
@@ -638,6 +666,7 @@ window.studioFriends=(()=>{
   if(!mine){void openGardenFeed();return}
   feed.clear();
   const id=ownRun,identity=qaIdentity(),alive=()=>id===ownRun&&identity===qaIdentity()&&onPage();
+  if(!member()){ownBoard.replaceChildren(...demoGarden(alive));return}
   const said=make('p','tiny','불러오는 중…');said.setAttribute('role','status');ownBoard.replaceChildren(said);
   void (async()=>{
    try{const d=await rpc('list'),home=await rpc('visit',{code:d.code});if(alive())ownBoard.replaceChildren(...ownGarden(d,home,alive,()=>{if(alive())showGardens(true)}))}
@@ -645,12 +674,13 @@ window.studioFriends=(()=>{
   })()
  }
  function placeGardenTabs(){
-  if(!member()){if(ownBoard)releaseLooks();gardenTabs?.remove();ownBoard?.remove();gardenTabs=ownBoard=null;ownRun++;pageHost.querySelector('#neighborsBoard').hidden=false;return}
-  if(gardenTabs)return;
-  gardenTabs=make('nav','treedays-tabs');gardenTabs.setAttribute('aria-label','Treedays 메뉴');
+  const mode=gardenMode();
+  if(gardenTabs?.dataset.mode===mode)return;
+  if(gardenTabs){releaseLooks();gardenTabs.remove();ownBoard.remove();ownRun++}
+  gardenTabs=make('nav','treedays-tabs');gardenTabs.dataset.mode=mode;gardenTabs.setAttribute('aria-label','Treedays 메뉴');
   ownBoard=make('div','card neighbor-surface treedays-own');ownBoard.hidden=true;
   const tab=(label,key,run)=>{const b=button(label,'',run);if(key)b.dataset.gardens=key;gardenTabs.append(b)};
-  tab('내 정원','mine',()=>showGardens(true));tab('둘러보기','all',()=>showGardens(false));tab('받은 물','',()=>void waterers());
+  tab(member()?'내 정원':'체험용 정원','mine',()=>showGardens(true));tab('둘러보기','all',()=>showGardens(false));if(member())tab('받은 물','',()=>void waterers());
   pageHost.querySelector('.hero').after(gardenTabs,ownBoard)
  }
  // Never leave one member's lists for the next person on this browser.
@@ -801,8 +831,8 @@ window.studioFriends=(()=>{
   if(feedOwner===null)feed.build(pageHost.querySelector('#neighborsBoard'));
   if(feedOwner!==qaIdentity()){feedOwner=qaIdentity();feed.clear()}
   placeGardenTabs();
-  if(member()){reportBox?.remove();showGardens(!browse)}
-  else {feed.clear();void openGardenFeed()}
+  reportBox?.remove();
+  showGardens(!browse)
  }
  async function loadPane(){
   if(!onPane())return;
