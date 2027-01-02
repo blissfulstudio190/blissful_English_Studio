@@ -86,6 +86,12 @@ def register_routes(app):
         response.vary.add('Accept-Encoding')
         return response
 
+    @app.get('/contact', strict_slashes=False)
+    def public_contact_link():
+        if settings.REVIEW_MODE:
+            abort(404)
+        return redirect('/?page=home&entry=contactCenterOpen', code=302)
+
     @app.route('/')
     @app.route('/home-screen')
     @app.get('/admin-login')
