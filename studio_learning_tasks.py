@@ -1,9 +1,8 @@
 """Private member checklist, stored using the existing owner-scoped item store."""
-import hashlib
 import json
 import re
 import time
-from datetime import date, datetime
+from datetime import date
 from flask import request
 from studio_http import private_json
 from studio_items import studio_read, studio_save, studio_text
@@ -13,10 +12,9 @@ from studio_learning_task_settings import update_task_settings, is_recurring, re
 from studio_learning_insights import next_lesson
 from studio_learning_task_groups import task_groups, validate_task_group, change_task_group, task_color
 
-TASK_KIND = 'learning_task'
-TASK_LIMIT = 100
+from studio_learning_task_store import TASK_KIND, TASK_LIMIT, reorder_tasks, task_snapshot, task_history_page
+
 DELETE_UNDO_SECONDS = 15
-HISTORY_PAGE_SIZE = 5
 
 
 
@@ -50,39 +48,6 @@ def effective_task_done(item, day):
     start = recurrence_start(item, day)
     completed = item.get('completion_day') or ''
     return bool(item.get('done')) and (start is None or start <= completed <= day)
-
-
-def reorder_tasks(c, owner, ids):
-    """Save the member's own order. Every id must belong to this owner."""
-    if (not isinstance(ids, list) or not 0 < len(ids) <= TASK_LIMIT
-            or not all(isinstance(ident, str) for ident in ids) or len(set(ids)) != len(ids)):
-        raise ValueError('할 일 순서를 확인해 주세요.')
-    # Preserve completed/expired slots in a group when its remaining active tasks
-    # are reordered. A later reopen returns to the same slot rather than colliding.
-    rows = [r for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT) if not r.get('delete_until')]
-    lookup = {r['id']: r for r in rows}
-    if any(ident not in lookup for ident in ids):
-        raise LookupError('할 일을 찾을 수 없어요.')
-    group_ids = {r['id'] for r in task_groups(c, owner)}
-    def key(r):
-        return r.get('group_id') if r.get('group_id') in group_ids else None
-    selected = {key(lookup[ident]) for ident in ids}
-    if len(selected) == 1:
-        group = next(iter(selected))
-        def position(r):
-            value = r.get('position')
-            return value if isinstance(value, int) else -1
-        ordered = sorted((r for r in rows if key(r) == group),
-                         key=lambda r: (position(r), not r.get('urgent'), not r.get('important'), r.get('deadline') or '9999-12-31'))
-        changes = iter(ids)
-        selected_ids = set(ids)
-        # Replace only the selected positions, leaving every other record in place.
-        ids = [next(changes) if r['id'] in selected_ids else r['id'] for r in ordered]
-    for position, ident in enumerate(ids):
-        if lookup[ident].get('position') == position:
-            continue
-        c.execute("""UPDATE studio_items SET payload=json_set(payload,'$.position',?)
-            WHERE kind=? AND owner=? AND id=? AND json_extract(payload,'$.delete_until') IS NULL""", (position, TASK_KIND, owner, ident))
 
 
 def normalize_legacy_expiry(c, owner):
@@ -136,57 +101,6 @@ def learning_tasks(c, owner, day=None):
                  repeat_daily=r.get('repeat_daily') is True, repeat_days=repeat_days(r), position=r.get('position'),
                  completed_at=(r.get('completed_at') if effective_task_done(r, day) else None),
                  **task_priority(r)) for r in rows if not r.get('delete_until')]
-
-
-def completed_task_buckets(items, groups):
-    """Stable newest-first history, including legacy completions without a date."""
-    buckets = {g['id']: [] for g in groups}
-    buckets[''] = []
-    for item in items:
-        if item['done'] and not item['expired']:
-            buckets.get(item.get('group_id') or '', buckets['']).append(item)
-    def completed_stamp(item):
-        try:
-            return datetime.fromisoformat(item.get('completed_at') or '').timestamp()
-        except (ValueError, TypeError, OverflowError):
-            return 0
-    for rows in buckets.values():
-        # Stable sort preserves the saved source ordering of older undated rows.
-        rows.sort(key=completed_stamp, reverse=True)
-    return buckets
-
-
-def history_meta(rows):
-    return dict(count=len(rows), version=hashlib.sha256(
-        json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).hexdigest())
-
-
-def task_snapshot(items, groups, compact=False, raw_limits=None):
-    if not compact:
-        return dict(items=items, groups=groups)
-    limits = json.loads(raw_limits) if raw_limits else {}
-    if not isinstance(limits, dict) or len(limits) > 31 or any(
-            not isinstance(key, str) or len(key) > 100 or type(value) is not int or not HISTORY_PAGE_SIZE <= value <= TASK_LIMIT
-            for key, value in limits.items()):
-        raise ValueError('완료 기록 범위를 확인해 주세요.')
-    buckets = completed_task_buckets(items, groups)
-    active = [r for r in items if not r['done'] or r['expired']]
-    for group, rows in buckets.items():
-        active.extend(rows[:limits.get(group, HISTORY_PAGE_SIZE)])
-    return dict(items=active, groups=groups, history={key: history_meta(rows) for key, rows in buckets.items()})
-
-
-def task_history_page(items, groups, group, after, version):
-    buckets = completed_task_buckets(items, groups)
-    if group not in buckets:
-        raise LookupError('그룹을 찾을 수 없어요.')
-    rows = buckets[group]
-    meta = history_meta(rows)
-    start = next((i + 1 for i, item in enumerate(rows) if item['id'] == after), None)
-    reset = version != meta['version'] or start is None
-    if reset:
-        start = 0
-    return dict(items=rows[start:start + HISTORY_PAGE_SIZE], history=meta, reset=reset)
 
 
 def update_task_completion(item, payload, day):

@@ -9,7 +9,9 @@ from studio_learning_insights import (
     recent_lesson_note, recent_material_meta, student_insights, teacher_insights,
 )
 from studio_garden_progress import garden_progress
-from studio_learning_tasks import learning_tasks, task_groups, task_snapshot
+from studio_learning_tasks import learning_tasks
+from studio_learning_task_groups import task_groups
+from studio_learning_task_store import task_snapshot
 from studio_homework_tasks import accepted_homework
 from studio_learning_position import latest_reading_position
 from studio_student_homework import homework_record, homework_status
