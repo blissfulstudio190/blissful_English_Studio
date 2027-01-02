@@ -277,7 +277,12 @@ def fill_next(failed):
         if not post:
             ident, document = pdf_study.next_document(c)
             if not ident:
-                return False
+                # Source captions and PDF passages take priority over question generation.
+                if not settings.PUBLIC or settings.STAGING or settings.REVIEW_MODE:
+                    return False
+                import studio_content_questions as questions
+                import sys
+                return questions.generate_next(context, paid, sys.modules[__name__])
             try:
                 raw = pdf_study.pdf_bytes(c, document)
             except (StudioActionError, ValueError, KeyError):
@@ -359,6 +364,9 @@ def start_worker():
 
 
 def register_routes(app):
+    import studio_content_questions as questions
+    import sys
+    questions.register_routes(app, sys.modules[__name__])
     @app.post('/api/admin/lesson-suggestions')
     @context.teacher_required('Admin access required.')
     def lesson_suggestions_draft():

@@ -1651,6 +1651,30 @@ class AttachmentBrowser(unittest.TestCase):
             c.execute('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', (slide['id'],slide['name'],raw))
             for key,title,content,slides in ((ident,'Ordinary day','A story.',[slide]),(text_id,'A quiet morning','A quiet morning began with tea. I read a book.',[])):
                 self.studio.studio_save(c,'daily_marketing','public_marketing',dict(source='직접 작성',category='Daily English',url='',title=title,content=content,expression='',published=True,rich=None,attachment=None,slides=slides),key)
+            # Seed a validated, synthetic Claude bank; the real authenticated read endpoint
+            # serves it without a provider call in the browser tests.
+            from studio_content_questions import schema as question_schema, source_key, clean_bank
+            question_schema(c)
+            source='A quiet morning began with tea. I read a book.'
+            bank={level:dict(question='What did the narrator read?',answer='The narrator read a book.',
+                evidence='I read a book.',discussion='How do you like to start a quiet morning?',
+                blank='book',hint='책',speaking='Describe a quiet morning in your own words.',
+                distractors=['The narrator read a letter.','The narrator read a newspaper.'] if level=='easy' else [],
+                blank_distractors=['letter','newspaper'] if level=='easy' else []) for level in ('easy','normal','hard')}
+            c.execute("""INSERT OR REPLACE INTO studio_content_questions
+                (post_id,cut_id,source_key,data,state,revision) VALUES(?,?,?,?,'ready',1)""",
+                (text_id,'text:0',source_key(source),json.dumps(clean_bank(bank,source))))
+        teacher=self.open(1280,teacher=True)
+        teacher.evaluate("id=>openContentQuestionEditor({id,published:true})",text_id)
+        editor=teacher.locator('#contentQuestionDialog')
+        expect(editor).to_be_visible()
+        editor.get_by_label('난이도').select_option('normal')
+        question=editor.get_by_label('독해 질문')
+        expect(question).to_have_value('What did the narrator read?')
+        question.fill('What did the narrator read that morning?')
+        editor.get_by_role('button',name='저장',exact=True).click()
+        expect(editor.get_by_text('저장했어요.')).to_be_visible()
+        editor.get_by_role('button',name='닫기',exact=True).click()
         for width,height in ((320,700),(844,390),(1280,800)):
             with self.subTest(width=width):
                 page=self.open(width,student_id='file_student')
@@ -1688,6 +1712,7 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(lesson.locator('.scrap-lesson-english')).to_contain_text('I read a book.')
                 checkpoint=lesson.locator('.scrap-lesson-checkpoint')
                 expect(checkpoint.get_by_role('heading',name='Comprehension')).to_be_visible()
+                expect(checkpoint.get_by_text('What did the narrator read that morning?',exact=True)).to_be_visible()
                 expect(checkpoint.get_by_role('heading',name='Discussion')).to_be_visible()
                 answer=checkpoint.get_by_label('내용 이해 영어 답변')
                 check=checkpoint.get_by_role('button',name='답변 확인')

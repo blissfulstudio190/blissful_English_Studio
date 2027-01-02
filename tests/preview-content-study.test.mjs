@@ -4,7 +4,9 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const script=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8');
 const fixture={id:'two',text:'Nine judges sit around one big table. They have one question.',meaning:'판사 아홉 명이 큰 탁자에 둘러앉아요.',words:[{expression:'fire',meaning:'불'},{expression:'judge',meaning:'판사'},{expression:'question',meaning:'질문'}]};
-const api=vm.runInNewContext(script+'\n;({scrapLessonCuts,scrapQuestions,scrapBlanks,scrapChoiceQuestion,scrapLessonPlace,scrapContentQuestion,scrapContentCheckpoints})',{});
+const question={question:'How many judges sit around one big table?',answer:'Nine judges sit around one big table.',evidence:'Nine judges sit around one big table.',discussion:'Would you enjoy being a judge?',blank:'judges',hint:'판사',distractors:[],blank_distractors:[],speaking:'Explain the situation in your own words.'};
+const rowFor=cut=>({id:cut.id,source:cut.text,state:'ready',levels:{easy:{...question,distractors:['Three people sit.','Five people sit.'],blank_distractors:['friends','children']},normal:question,hard:{...question,question:'What can you infer about the meeting?'}}});
+const api=vm.runInNewContext(script+'\n;({scrapLessonCuts,scrapQuestions,scrapBlanks,scrapChoiceQuestion,scrapLessonPlace,scrapBankLevel,scrapContentCheckpoints})',{});
 test('scene vocabulary follows actual inflected caption, without deleting source records',()=>{
  const row={slides:[{id:'one',text:'There is a fire.',words:[{expression:'fire',meaning:'불'}]},fixture]};
  const cuts=api.scrapLessonCuts(row);
@@ -29,9 +31,11 @@ class Element{
  get textContent(){return this._text+this.children.map(c=>c.textContent).join('')}
  set textContent(t){this._text=t;this.children=[]}
  get firstChild(){return this.children[0]}
- append(...nodes){this.children.push(...nodes)}
+ append(...nodes){for(const n of nodes)n.parent=this;this.children.push(...nodes)}
  prepend(...nodes){this.children.unshift(...nodes)}
- replaceChildren(...nodes){this.children=nodes;this._text=''}
+ replaceChildren(...nodes){this.children=[];this.append(...nodes);this._text=''}
+ remove(){if(this.parent)this.parent.children=this.parent.children.filter(n=>n!==this)}
+ querySelector(selector){return selector.startsWith('.')?byClass(this,selector.slice(1)):undefined}
  setAttribute(k,v){this.attrs[k]=v}
  addEventListener(){}
  focus(){}
@@ -51,13 +55,13 @@ function harness(level,options={}){
   studioLearningInteractive:()=>true,localStorage:{getItem:()=>level,setItem(){}},vocabItems:[],stopPractice(){},disposeInlineStudy(){},
   postSlideUrl:()=>'/fixture',passagePractice:()=>make('div','source-study-player','Shadowing'),
   updateNotebookItem:async(...args)=>updates.push(args),studioProblem(){throw Error('unexpected persistence error')},
-  local:true,...options};
- const open=vm.runInNewContext(script+'\nopenScrapLesson',ctx);const row={id:'s',title:'Test',slides:[{...fixture,data:'fixture'}]};
- open(row);return {body,row,updates,next:()=>byClass(body,'scrap-lesson-nav').children[1].click(),back:()=>byClass(body,'scrap-lesson-nav').children[0].click()};
+  local:false,api:async()=>({items:[rowFor(fixture)]}),studioFeedbackList:t=>new Element('p','',t),setStudioNotice:(node,t='')=>{node.textContent=t},...options};
+ const open=vm.runInNewContext(script+'\nopenScrapLesson',ctx);const row={id:'s',post_id:'daily:fixture',title:'Test',slides:[{...fixture,data:'fixture'}]};
+ open(row);return {body,row,updates,ready:()=>new Promise(r=>setImmediate(r)),next:()=>byClass(body,'scrap-lesson-nav').children[1].click(),back:()=>byClass(body,'scrap-lesson-nav').children[0].click()};
 }
-test('real study controller separates read, shadow, recall, application and review; answer image stays hidden',()=>{
+test('real study controller separates read, shadow, recall, application and review; answer image stays hidden',async()=>{
  for(const level of ['easy','normal','hard']){
-  const h=harness(level),{body}=h;const count=()=>byClass(body,'scrap-lesson-count').textContent;
+  const h=harness(level),{body}=h;await h.ready();const count=()=>byClass(body,'scrap-lesson-count').textContent;
   assert.match(count(),/^Read & Understand/);assert.ok(!body.textContent.includes('fire'));
   assert.equal(byClass(body,'source-study-player'),undefined);
   byText(body,'한국어 보기').click();assert.equal(byClass(body,'scrap-lesson-korean').hidden,false);
@@ -73,20 +77,25 @@ test('real study controller separates read, shadow, recall, application and revi
  }
 });
 
-test('comprehension uses scene facts, discussion recurs through longer stories and short texts',()=>{
- const question=api.scrapContentQuestion(fixture);
- assert.equal(question.question,'How many judges sit around one big table?');
- assert.equal(question.evidence,'Nine judges sit around one big table.');
- assert.equal(api.scrapContentQuestion({text:'Nine Judges'}),null);
- assert.equal(api.scrapContentQuestion({...fixture,activity:'read'}),null);
+test('Claude bank is source and level scoped; checkpoints recur without local generation',()=>{
  const cuts=Array.from({length:13},(_,i)=>({...fixture,id:String(i)}));
- const checkpoints=api.scrapContentCheckpoints(cuts);
+ const bank=new Map(cuts.map(c=>[c.id,rowFor(c)]));
+ const checkpoints=api.scrapContentCheckpoints(cuts,bank,'normal');
  assert.equal([...checkpoints.keys()].join(','),'2,5,8,11,12');
  assert.equal([...checkpoints].filter(([,q])=>q.discussion).map(([i])=>i).join(','),'5,11,12');
- assert.ok(api.scrapContentCheckpoints([fixture]).get(0).discussion);
+ assert.equal(api.scrapContentCheckpoints(cuts,new Map(),'normal').size,0);
+ assert.equal(api.scrapBankLevel({...cuts[2],text:'unrelated'},bank,'normal'),null);
+ assert.match(api.scrapBankLevel(cuts[2],bank,'hard').question,/infer/);
 });
-test('written answers stay editable during navigation and evidence is gated by an answer',()=>{
- const h=harness('normal'),{body}=h;
+test('missing bank permits reading and recall but does not invent content questions',async()=>{
+ const h=harness('normal',{api:async()=>({items:[]})});await h.ready();
+ assert.equal(byClass(h.body,'scrap-lesson-checkpoint'),undefined);
+ h.next();h.next();
+ assert.ok(h.body.textContent.includes('기존 단어 복습'));
+ assert.equal(byClass(h.body,'scrap-lesson-checkpoint'),undefined);
+});
+test('written answers stay editable during navigation and evidence is gated by an answer',async()=>{
+ const h=harness('normal'),{body}=h;await h.ready();
  const field=()=>walk(body).find(n=>n.attrs['aria-label']==='내용 이해 영어 답변');
  const discussion=()=>walk(body).find(n=>n.attrs['aria-label']==='Discussion 영어 답변');
  const evidence=()=>walk(body).find(n=>n.textContent.startsWith('원문 근거:')&&n.tag==='p');
@@ -108,8 +117,9 @@ test('written answers stay editable during navigation and evidence is gated by a
 test('AI feedback is opt-in, keeps original and rejects stale responses',async()=>{
  const requests=[],consents=[];let allow=false,resolve;
  const h=harness('normal',{local:false,requestStudyNotice:async(kind)=>{consents.push(kind);return allow},
-  api:(path,data)=>{requests.push({path,data});return new Promise(r=>resolve=r)},
+  api:(path,data)=>{if(path.startsWith('learning/content-questions?'))return Promise.resolve({items:[rowFor(fixture)]});requests.push({path,data});return new Promise(r=>resolve=r)},
   studioFeedbackList:t=>new Element('p','',t),setStudioNotice:(node,t='')=>{node.textContent=t}});
+ await h.ready();
  const field=()=>walk(h.body).find(n=>n.attrs['aria-label']==='내용 이해 영어 답변');
  const correct=()=>byText(h.body,'AI 교정');
  assert.ok(correct().disabled);field().value='There is nine judges.';field().oninput();
