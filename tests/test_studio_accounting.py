@@ -216,3 +216,119 @@ class AccountingTest(unittest.TestCase):
         self.assertFalse(any('FROM bookings' in query for query in sql))
         self.assertFalse(any("kind='expense' AND recurring=1" in query for query in sql))
         self.assertTrue(any("p.student_id='s'" in query for query in sql))
+
+
+class ReconciliationTest(unittest.TestCase):
+    setUp = AccountingTest.setUp
+    tearDown = AccountingTest.tearDown
+    def test_read_only_preview_link_and_funding(self):
+        import studio_accounting_reconcile as store
+        import studio_accounting_reconcile_report as reports
+        self.c.execute("INSERT INTO pass_orders VALUES ('grant_example','s',50,4,3,0,'paid',?,? ,NULL,NULL,NULL)",
+                       (self.now.timestamp(),self.now.timestamp()+86400))
+        sale = a.entry(dict(kind='sale', day='2026-12-14', amount=190000, student_id='s', method='Card'),self.now.date())
+        a.insert(self.c,'receipt',sale,self.now.timestamp())
+        raw = dict(source='payssam',reference='opaque-example',day='2026-12-14',
+                   kind='purchase',amount=190000,method='Card',buyer='Student')
+        before=a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']
+        self.assertEqual(before['manual_sales'],190000)
+        row=store.import_rows(self.c,[raw],self.now)[0]
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_external_evidence").fetchone()[0],0)
+        self.assertFalse(row['recorded'])
+        store.import_rows(self.c,[raw,raw],self.now,save=True)
+        self.assertTrue(store.import_rows(self.c,[raw],self.now,save=True)[0]['recorded'])
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_external_evidence").fetchone()[0],1)
+        self.assertNotIn(raw['reference'],str(list(self.c.execute("SELECT * FROM accounting_external_evidence"))))
+        with self.assertRaises(ValueError):
+            store.import_rows(self.c,[dict(raw,amount=200000)],self.now,save=True)
+        reports.link_evidence(self.c,dict(subject=row['id'],target='entry:receipt',amount=190000,reason='Verified'),self.now)
+        store.link_grant(self.c,dict(subject='grant_example',target='receipt',amount=190000,units=4,reason='Verified'),self.now)
+        report=reports.report(self.c,'2026-12-01','2026-12-31',self.now)
+        self.assertEqual(report['evidence'][0]['allocated'],190000)
+        self.assertEqual(report['grants'][0]['funded'],190000)
+        after=a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']
+        self.assertEqual(after['net_receipts'],before['net_receipts'])
+        self.assertEqual(after['unused'],142500)
+        self.assertEqual(self.c.execute("SELECT amount,remaining FROM pass_orders WHERE id='grant_example'").fetchone()[:],(0,3))
+        store.link_grant(self.c,dict(subject='grant_example',target='receipt',action='unlink',reason='Correction'),self.now)
+        self.assertEqual(store.grant_funding(self.c),{})
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_reconcile_events WHERE scope='grant'").fetchone()[0],2)
+
+    def test_wrong_owner_overallocation_and_classification(self):
+        import studio_accounting_reconcile as store
+        stamp=self.now.timestamp()
+        self.c.executemany("INSERT INTO pass_orders VALUES (?,'s',50,4,4,0,'paid',?,NULL,NULL,NULL,NULL)",
+                           [('grant_one',stamp),('grant_two',stamp)])
+        self.c.execute("INSERT INTO students VALUES ('other','Other')")
+        for key, owner in [('sale','s'),('wrong','other')]:
+            data=a.entry(dict(kind='sale',day='2026-12-14',amount=190000,student_id=owner,method='Cash'),self.now.date())
+            a.insert(self.c,key,data,stamp)
+        with self.assertRaises(ValueError):
+            store.link_grant(self.c,dict(subject='grant_one',target='wrong',amount=190000,units=4,reason='Checked'),self.now)
+        store.link_grant(self.c,dict(subject='grant_one',target='sale',amount=100000,units=4,reason='Part one'),self.now)
+        with self.assertRaises(ValueError):
+            store.link_grant(self.c,dict(subject='grant_two',target='sale',amount=100000,units=4,reason='Too much'),self.now)
+        store.link_grant(self.c,dict(subject='grant_two',target='sale',amount=90000,units=4,reason='Part two'),self.now)
+        self.assertEqual(store.grant_funding(self.c),{'grant_one':100000,'grant_two':90000})
+        with self.assertRaises(ValueError):
+            store.classify_grant(self.c,dict(subject='grant_one',state='complimentary',reason='Invalid'),self.now)
+        self.c.execute("UPDATE accounting_entries SET voided=? WHERE id='sale'",(stamp,))
+        self.assertEqual(store.grant_funding(self.c),{})
+
+    def test_record_missing_is_idempotent_and_does_not_grant(self):
+        import studio_accounting_reconcile as store
+        import studio_accounting_reconcile_report as reports
+        raw=dict(source='payssam',reference='example-only',day='2026-12-14',kind='purchase',
+                 amount=190000,method='Card',buyer='Student')
+        ident=store.import_rows(self.c,[raw],self.now,save=True)[0]['id']
+        data=dict(subject=ident,student_id='s',reason='Reviewed source; not previously recorded')
+        self.c.execute("INSERT INTO pass_orders VALUES ('pending','s',50,4,0,190000,'card_pending',?,NULL,NULL,NULL,NULL)",
+                       (self.now.timestamp(),))
+        with self.assertRaisesRegex(ValueError,'outstanding'):
+            reports.record_missing(self.c,data,self.now)
+        self.c.execute("UPDATE pass_orders SET status='card_cancelled' WHERE id='pending'")
+        reports.record_missing(self.c,data,self.now)
+        with self.assertRaises(ValueError):
+            reports.record_missing(self.c,data,self.now)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM accounting_entries").fetchone()[0],1)
+        self.assertEqual(self.c.execute("SELECT COUNT(*) FROM pass_orders").fetchone()[0],1)
+        self.assertEqual(a.snapshot(self.c,'2026-12-01','2026-12-31',self.now)['totals']['net_receipts'],190000)
+
+    def test_reconcile_endpoint_requires_admin_and_confirmation(self):
+        from contextlib import nullcontext
+        from flask import Flask,jsonify,request
+        from studio_accounting_reconcile_routes import register
+        app=Flask(__name__)
+        register(app,connect=lambda:nullcontext(self.c),
+                 auth=lambda:request.headers.get('X-Test-Admin')=='yes',
+                 error=lambda message,status:(jsonify(error=message),status),
+                 body=lambda:request.get_json(),now=lambda:self.now)
+        client=app.test_client()
+        self.assertEqual(client.get('/api/admin/accounting/reconcile').status_code,403)
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/import',json={'rows':[]}).status_code,403)
+        admin={'X-Test-Admin':'yes'}
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/link-grant',json={},headers=admin).status_code,400)
+        self.c.commit()
+        response=client.get('/api/admin/accounting/reconcile?month=2026-12',headers=admin)
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.json['evidence'],[])
+
+    def test_exact_provider_tag_automatically_matches_already_paid_parts(self):
+        import studio_accounting_reconcile as store
+        import studio_accounting_reconcile_report as reports
+        c=self.c
+        c.execute('CREATE TABLE card_invoice_payments(order_id TEXT,state TEXT,proof TEXT)')
+        c.execute("INSERT INTO card_invoice_payments VALUES('bundle','matched','synthetic-proof')")
+        for key,ref,amount in [('bundle','payssam:ABCDEF123456',100000),('bundle_2','payssam:ABCDEF123456#2',190000)]:
+            c.execute("INSERT INTO pass_orders VALUES (?,'s',50,4,4,?,'paid',?,NULL,?,'card',NULL)",
+                      (key,amount,self.now.timestamp(),ref))
+            c.execute("INSERT INTO accounting_payments VALUES (?,?, 'Card',1)",(key,self.now.timestamp()))
+        row=dict(source='payssam',reference='BES-ABCDEF123456',day='2026-12-14',kind='purchase',
+                 amount=290000,method='Card',buyer='Student')
+        rows=store.import_rows(c,[row],self.now,save=True)
+        reports.automatically_match_tagged(c,rows,self.now)
+        reports.automatically_match_tagged(c,rows,self.now)
+        self.assertEqual(sum(e['amount'] for e in store.active_events(c,'evidence')),290000)
+        self.assertEqual(len(store.active_events(c,'evidence')),2)
+        self.assertEqual(c.execute('SELECT COUNT(*) FROM accounting_entries').fetchone()[0],0)
+        self.assertEqual(a.snapshot(c,'2026-12-01','2026-12-31',self.now)['totals']['net_receipts'],290000)

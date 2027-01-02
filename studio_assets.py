@@ -112,7 +112,8 @@ def startup_assets():
     scripts = re.findall(r'<script>((?:<!-- STUDIO_INCLUDE:frontend/js/[a-z0-9.-]+ -->)+)</script>', template)
     main = next(script for script in scripts if 'frontend/js/speech-engine.js' in script)
     accounting = ('<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
-                  '<!-- STUDIO_INCLUDE:frontend/js/accounting-import.js -->')
+                  '<!-- STUDIO_INCLUDE:frontend/js/accounting-import.js -->'
+                  '<!-- STUDIO_INCLUDE:frontend/js/accounting-reconcile.js -->')
     speaking = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
                 for name in ('speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-report-data.js', 'speaking-simulation.js')]
     # Collect journal dependencies with the lazy study bundle, even when the

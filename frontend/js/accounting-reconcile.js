@@ -1,0 +1,180 @@
+// Accounting reconciliation: read-only import preview and explicit reviewed allocations.
+let reconSequence=0,reconPreviewRows=null,reconReport=null;
+const reconLabels={payssam:'결제선생',bank:'Bank transfer',cash:'Cash'};
+const reconStates={unreviewed:'Needs review',pending:'Payment pending',complimentary:'Free / compensation',adjustment:'Administrative adjustment'};
+function reconContext(){
+ return admin&&!student&&!local&&qaIdentity()==='teacher'&&currentStudioView==='accountingPage'&&acctTab==='reconcile';
+}
+function reconMessage(text,error=false){setStudioNotice($('#reconStatus'),text,error?'error':undefined)}
+async function reconLoad(){
+ if(!reconContext())return;
+ const sequence=++reconSequence;
+ reconReport=null;$('#reconExport').disabled=true;
+ reconMessage('Loading reconciliation…');
+ try{
+  const report=await api('admin/accounting/reconcile?month='+encodeURIComponent($('#accountingMonth').value)+'&basis='+encodeURIComponent($('#acctPeriod').value));
+  if(sequence!==reconSequence||!reconContext())return;
+  reconReport=report;reconPaint(report);$('#reconExport').disabled=false;reconMessage('');
+ }catch(e){if(sequence===reconSequence&&reconContext())reconMessage(e.message,true)}
+}
+function reconPaint(report){
+ const evidence=report.evidence||[],grants=report.grants||[];
+ acctKPIs('reconTotals',[['External evidence',String(evidence.length)],['Reconciled',String(evidence.filter(e=>e.allocated===e.amount).length)],['External amount to review',fmt(evidence.reduce((n,e)=>n+Math.max(0,e.amount-e.allocated),0))],['Manual passes to review',String(grants.filter(g=>!g.funded&&g.state==='unreviewed').length)]]);
+ acctRows('reconEvidence',evidence,e=>reconEvidenceRow(e,report.students||[]));
+ acctRows('reconGrants',grants,reconGrantRow);
+}
+function reconRecord(title,description,status,matched){
+ const outer=make('article','recon-record'),meta=make('div','recon-meta');
+ meta.append(make('h4','',title),make('span','recon-status'+(matched?' matched':''),status));
+ outer.append(meta,make('div','tiny',description));return outer;
+}
+function reconActionLabel(text,control){
+ const label=make('label','',text);label.append(control);return label;
+}
+function reconField(type,name,value=''){
+ const el=make('input');el.type=type;el.name=name;el.value=value;el.required=true;return el;
+}
+async function reconWrite(route,data,control){
+ if(!reconContext()||control.disabled)return;
+ control.disabled=true;
+ try{
+  await api('admin/accounting/reconcile/'+route,{...data,verified:true});
+  if(reconContext())await loadAccounting();
+ }catch(e){if(reconContext())reconMessage(e.message,true)}
+ finally{control.disabled=false}
+}
+function reconLinks(row,record,route){
+ const host=make('div','recon-links');
+ for(const link of record.links){
+  const line=make('div','recon-link');
+  line.append(make('span','tiny',link.label+' · '+fmt(link.amount)+(link.valid===false?' · Needs review':'')));
+  const remove=button('Unlink','secondary',()=>{
+   if(confirm('Remove this accounting link? The original payment and pass will remain unchanged.'))
+    reconWrite(route,{subject:record.id,target:link.target,action:'unlink',reason:'Administrator removed allocation'},remove)
+  });
+  line.append(remove);host.append(line);
+ }
+ row.append(host);
+}
+function reconAllocation(record,route,limit){
+ if(!record.candidates.length)return make('p','tiny','No eligible existing transaction. Review the Transactions tab before adding an actual missing receipt.');
+ const form=make('form','recon-form'),select=make('select');select.required=true;select.name='target';
+ const blank=make('option','','Select existing transaction');blank.value='';select.append(blank);
+ for(const item of record.candidates){
+  const label=(item.name||item.description)+' · '+item.day+' · '+fmt(item.available);
+  const option=make('option','',label);option.value=item.id;select.append(option);
+ }
+ const amount=reconField('number','amount');amount.min='1';amount.step='1';
+ const reason=reconField('text','reason');reason.maxLength=500;reason.placeholder='Reason / evidence checked';
+ select.onchange=()=>{const choice=record.candidates.find(c=>c.id===select.value);amount.value=choice?Math.min(limit,choice.available):'';amount.max=choice?Math.min(limit,choice.available):''};
+ const note=reconActionLabel('Confirmation note',reason);note.className='full';
+ const units=route==='link-grant'&&record.units==null?reconField('number','units',record.quantity):null;
+ if(units){units.step='0.5';units.min=String(record.quantity-0.5);units.max=String(record.quantity)}
+ const save=submitButton('Confirm link','primary full');
+ form.append(reconActionLabel('Existing accounting transaction',select),reconActionLabel('Allocated amount (KRW)',amount));
+ if(units)form.append(reconActionLabel('Original issued passes',units));
+ form.append(note,save);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(confirm('Confirm this is the same payment? No money or pass will be created.'))
+   reconWrite(route,{subject:record.id,target:select.value,amount:Number(amount.value),reason:reason.value,units:units?Number(units.value):record.units},save)
+ };
+ return form;
+}
+function reconEvidenceRow(e,students){
+ const status=e.allocated===e.amount?'Reconciled':e.allocated>0?'Partially linked':'Needs review';
+ const row=reconRecord((e.buyer||'Unidentified payer')+' · '+fmt(e.amount),reconLabels[e.source]+' · '+e.day+' · '+(e.kind==='refund'?'Refund':'Payment')+' · Ref '+e.reference_hint,status,e.allocated===e.amount);
+ reconLinks(row,e,'link-evidence');
+ if(e.allocated<e.amount)row.append(reconAllocation(e,'link-evidence',e.amount-e.allocated));
+ if(!e.links.length&&students.length)row.append(reconMissing(e,students));
+ return row;
+}
+function reconMissing(e,students){
+ const details=make('details','acct-note');details.append(make('summary','','Record genuinely missing transaction'));
+ const form=make('form','recon-form'),select=make('select');select.required=true;select.name='student_id';
+ const first=make('option','','Choose student');first.value='';select.append(first);
+ for(const student of students){const option=make('option','',student.name);option.value=student.id;select.append(option)}
+ const reason=reconField('text','reason');reason.maxLength=500;
+ const save=submitButton('Record verified receipt','primary full');
+ form.append(reconActionLabel('Student',select),reconActionLabel('Evidence reviewed / reason',reason),save);
+ form.onsubmit=event=>{
+  event.preventDefault();
+  if(confirm('Record this actual missing transaction in Accounting? Confirm no existing sale or order already represents it. This does not issue a pass, charge or refund money.'))
+   reconWrite('record-missing',{subject:e.id,student_id:select.value,reason:reason.value},save);
+ };
+ details.append(form);return details;
+}
+function reconClassification(g){
+ const form=make('form','recon-form'),select=make('select');select.name='state';
+ for(const [key,label] of Object.entries(reconStates)){const option=make('option','',label);option.value=key;select.append(option)}
+ select.value=g.state;const reason=reconField('text','reason');reason.maxLength=500;reason.placeholder='Reason';
+ const save=submitButton('Save classification','secondary full');
+ form.append(reconActionLabel('Issuance reason',select),reconActionLabel('Note',reason),save);
+ form.onsubmit=event=>{event.preventDefault();reconWrite('classify-grant',{subject:g.id,state:select.value,reason:reason.value},save)};
+ return form;
+}
+function reconGrantRow(g){
+ const status=g.funded?'Linked · '+fmt(g.funded):reconStates[g.state]||'Needs review';
+ const row=reconRecord(g.name+' · '+g.duration+' min × '+g.quantity,g.day+' · '+g.remaining+' remaining'+(g.status==='revoked'?' · Revoked':''),status,g.funded>0);
+ reconLinks(row,g,'link-grant');
+ if(g.status==='paid'){
+  const details=make('details','acct-note');details.append(make('summary','','Link recorded sale'),reconAllocation(g,'link-grant',1000000000));row.append(details);
+  if(!g.links.length)row.append(reconClassification(g));
+ }
+ return row;
+}
+// Strict CSV parser: quoted commas, escaped quotes and CRLF; no ambiguous headings.
+function reconParseCSV(raw){
+ const parsed=[];let row=[],field='',quoted=false;
+ for(let i=0;i<raw.length;i++){
+  const char=raw[i];
+  if(char==='"'){if(quoted&&raw[i+1]==='"'){field+='"';i++}else quoted=!quoted;continue}
+  if(!quoted&&(char===','||char==='\n'||char==='\r')){
+   row.push(field.trim());field='';
+   if(char!==','){if(row.some(Boolean))parsed.push(row);row=[];if(char==='\r'&&raw[i+1]==='\n')i++}
+  }else field+=char;
+ }
+ if(quoted)throw Error('Unclosed quoted CSV field.');
+ row.push(field.trim());if(row.some(Boolean))parsed.push(row);
+ const fields=['source','reference','day','kind','amount','method','buyer'];
+ if(parsed.shift()?.join(',').replace(/^\uFEFF/,'')!==fields.join(','))throw Error('Use the reconciliation CSV template headings.');
+ if(!parsed.length||parsed.length>500||parsed.some(r=>r.length!==fields.length||!/^\d+$/.test(r[4])))throw Error('Check CSV rows and integer KRW amounts (1–500 rows).');
+ return parsed.map(r=>({...Object.fromEntries(fields.map((key,i)=>[key,r[i]])),amount:Number(r[4])}));
+}
+$('#reconFile').onchange=async event=>{
+ const file=event.target.files[0];
+ if(!file)return;
+ if(file.size>500000){reconMessage('CSV file is too large.',true);return}
+ $('#reconInput').value=await file.text();$('#reconReview').hidden=true;
+};
+$('#reconInput').oninput=()=>{$('#reconReview').hidden=true;reconPreviewRows=null};
+$('#reconPreview').onclick=async()=>{
+ if(!reconContext())return;
+ const control=$('#reconPreview');control.disabled=true;
+ try{
+  const rows=reconParseCSV($('#reconInput').value);
+  const result=await api('admin/accounting/reconcile/preview',{rows});
+  if(!reconContext())return;
+  reconPreviewRows=rows;
+  const host=$('#reconReview');host.replaceChildren(make('h4','','Import preview · '+result.rows.length+' transactions'));
+  for(const item of result.rows)host.append(acctRow(item.buyer||'Unidentified payer',item.day+' · '+reconLabels[item.source]+(item.recorded?' · Already imported':' · New evidence'),fmt(item.amount)));
+  const save=button('Save verified evidence','primary',async()=>{
+   if(!reconContext()||!reconPreviewRows||!confirm('Save these verified external receipts as evidence only? This will not add sales or issue passes.'))return;
+   save.disabled=true;
+   try{await api('admin/accounting/reconcile/import',{rows:reconPreviewRows});if(reconContext()){host.hidden=true;$('#reconInput').value='';$('#reconFile').value='';reconPreviewRows=null;await reconLoad()}}
+   catch(e){if(reconContext())reconMessage(e.message,true)}
+   finally{save.disabled=false}
+  });
+  host.append(save);host.hidden=false;reconMessage('');
+ }catch(e){if(reconContext())reconMessage(e.message,true)}
+ finally{control.disabled=false}
+};
+
+$('#reconExport').onclick=()=>{
+ if(!reconContext()||!reconReport)return;
+ const rows=[['Reconciliation for selected period', $('#accountingMonth').value],['External source','Date','Type','Buyer','Reference fingerprint','Amount KRW','Linked KRW','Remaining KRW'],
+  ...(reconReport.evidence||[]).map(e=>[e.source,e.day,e.kind,e.buyer,e.reference_hint,e.amount,e.allocated,e.amount-e.allocated]),
+  [],['Manual pass member','Grant date','Duration','Quantity','Remaining','Recorded funding KRW','Classification'],
+  ...(reconReport.grants||[]).map(g=>[g.name,g.day,g.duration,g.units??g.quantity,g.remaining,g.funded,g.state])];
+ acctCSV('studio-reconciliation-'+$('#accountingMonth').value,rows);
+};

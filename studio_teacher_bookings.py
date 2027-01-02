@@ -7,6 +7,7 @@ from datetime import datetime
 from flask import jsonify, request
 
 import studio_booking_slots as booking_slots
+import studio_accounting_reconcile as reconciliation
 import studio_checkout_policy as checkout_policy
 import studio_request_context as context
 import studio_settings as settings
@@ -23,6 +24,8 @@ def studio_grant(c,owner,n,q,reason):
     expiry,weeks=issued_pass_validity(n,0,math.ceil(q))
     c.execute('UPDATE pass_orders SET expires_at=?,validity_weeks=? WHERE id=?',(expiry,weeks,ident))
     c.execute('INSERT INTO pass_adjustments VALUES(?,?,?,?,?,?)',(secrets.token_hex(16),owner,n,q,reason,time.time()))
+    c.execute('INSERT INTO accounting_grant_units VALUES(?,?)',(ident,q))
+    return ident
 
 
 def studio_completed(c,owner,booking=None,regular=False):
@@ -97,7 +100,12 @@ def teacher_pass_adjustment(c, owner, data):
     before = sum(order['remaining'] for order in orders)
     change = dict(duration=duration, delta=delta, before=before, after=before+delta)
     if delta > 0:
-        studio_grant(c, owner, duration, delta, reason)
+        state=data.get('financial_state') or 'unreviewed'
+        if state not in reconciliation.GRANT_STATES:
+            raise ValueError('Invalid issuance reason.')
+        ident=studio_grant(c, owner, duration, delta, reason)
+        if state!='unreviewed' and checkout_policy.real_pass_mode():
+            reconciliation.event(c,'classification',ident,'',state,0,reason,context.now())
         return change
     remaining = -delta
     if before < remaining:
