@@ -3395,12 +3395,14 @@ class GuestBooking(unittest.TestCase):
                         slots.last.wait_for()
                         for width,height in [(320,680),(360,640),(390,844),(844,390)]:
                             page.set_viewport_size(dict(width=width,height=height))
-                            self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
-                            self.assertTrue(page.locator('#contactCenterOpen').evaluate(
-                                "el=>el.getBoundingClientRect().top>=document.querySelector('#account').getBoundingClientRect().bottom"))
+                            expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                            launcher=page.locator('#supportFloat')
+                            self.assertLessEqual(launcher.evaluate('el=>el.getBoundingClientRect().left'),20)
+                            self.assertEqual(launcher.evaluate('el=>getComputedStyle(el).position'),'fixed')
                             target=slots.first if width==360 else slots.last
                             target.scroll_into_view_if_needed()
                             box=target.bounding_box()
+                            page.wait_for_function('(p)=>!!document.elementFromPoint(p[0],p[1])?.closest("#homeSlots button")',arg=[box['x']+box['width']/2,box['y']+box['height']/2])
                             page.touchscreen.tap(box['x']+box['width']/2,box['y']+box['height']/2)
                             # A tap leads straight to the trial; the visitor returns to pick again.
                             page.locator('#guestTrialEmailField').wait_for()
@@ -3452,7 +3454,8 @@ class GuestBooking(unittest.TestCase):
                         page.locator('#student[data-booking-pane=upcoming] #upcomingRecords [data-booking-id=example]').wait_for()
                         self.assertFalse(page.locator('#checkout').is_visible())
                         self.assertNotIn('lookup=',page.url)
-                        self.assertEqual(page.locator('#contactCenterOpen').evaluate('el=>getComputedStyle(el).position'),'static')
+                        expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                        expect(page.locator('#supportFloat')).to_be_hidden()
                         self.assertEqual(errors,[])
                         # A new guest session recovers the existing purchase rather than
                         # starting another checkout. This uses the same card as members.

@@ -460,6 +460,7 @@ class LayoutConsistency(unittest.TestCase):
         for width,height,member in [(390,844,False),(1366,850,False),(320,700,True),(844,390,True),(1366,850,True)]:
             with self.subTest(width=width,member=member):
                 client=self.client(student_id='ha',student_version=0) if member else self.client()
+                client.environ_base['REMOTE_ADDR']=f'192.0.2.{20+[(390,False),(1366,False),(320,True),(844,True),(1366,True)].index((width,member))}'
                 page=self.open(browser,client,width,height,'?page=booking' if member else '?page=login')
                 if not member:
                     page.goto('https://studio.test/')
@@ -470,23 +471,46 @@ class LayoutConsistency(unittest.TestCase):
                 page.wait_for_timeout(400)
                 if shots:
                     page.screenshot(path=f'{shots}/support-home-{width}-{int(member)}.png')
-                entry=page.locator('#supportNav' if width>1100 else '#supportFloat')
-                expect(entry).to_be_visible()
-                page.locator('#studioHeaderMenuToggle').click()
-                panel=page.locator('#studioHeaderOptions')
-                expect(page.locator('#supportFloat')).to_be_hidden()
-                support=panel.get_by_role('button',name='고객센터',exact=True)
-                expect(support).to_have_count(1)
-                support.scroll_into_view_if_needed()
-                if shots:
-                    page.screenshot(path=f'{shots}/menu-support-{width}-{int(member)}.png')
-                support.click()
-                expect(panel).to_be_hidden()
+                launcher=page.locator('#supportFloat')
+                expect(page.locator('#supportNav')).to_be_hidden()
+                expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                def open_support():
+                    if member:
+                        expect(launcher).to_be_hidden()
+                        page.locator('#studioHeaderMenuToggle').click()
+                        panel=page.locator('#studioHeaderOptions')
+                        support=panel.get_by_role('button',name='고객센터',exact=True)
+                        expect(support).to_have_count(1)
+                        support.scroll_into_view_if_needed()
+                        if shots:
+                            page.screenshot(path=f'{shots}/menu-support-{width}-{int(member)}.png')
+                        support.click()
+                        expect(panel).to_be_hidden()
+                    else:
+                        page.evaluate('window.scrollTo(0,0)')
+                        geometry='el=>{const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}'
+                        x,y,w,h=launcher.evaluate(geometry)
+                        self.assertGreaterEqual(w,44)
+                        self.assertGreaterEqual(h,44)
+                        self.assertLessEqual(x,20)
+                        self.assertLessEqual(height-y-h,30)
+                        self.assertEqual(launcher.evaluate("el=>getComputedStyle(el).backgroundColor"),'rgb(230, 220, 242)')
+                        page.evaluate('window.scrollTo(0,document.body.scrollHeight)')
+                        self.assertEqual(launcher.evaluate(geometry),[x,y,w,h])
+                        page.evaluate('window.scrollTo(0,0)')
+                        if launcher.is_visible():
+                            launcher.click()
+                        else:
+                            expect(launcher).to_have_attribute('data-support-obstructed','')
+                            page.locator('#studioHeaderMenuToggle').click()
+                            page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True).click()
                 desk=page.locator('#learningToolsDialog')
+                open_support()
                 expect(desk).to_be_visible()
+                expect(launcher).to_be_hidden()
                 page.keyboard.press('Escape')
                 expect(desk).to_be_hidden()
-                entry.click()
+                open_support()
                 expect(desk).to_be_visible()
                 expect(desk.locator('[name=title]')).to_have_count(0)
                 faq=desk.locator('.support-faq')
@@ -530,10 +554,31 @@ class LayoutConsistency(unittest.TestCase):
                     desk.get_by_role('button',name='상담원에게 문의').click()
                     expect(desk.locator('.support-state').first).to_contain_text('상담원 확인 중')
                     page.reload()
-                    page.locator('#supportFloat').click()
+                    page.wait_for_function("typeof sessionReady!=='undefined'&&sessionReady")
+                    open_support()
                     expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
                 page.close()
 
+    def test_signed_in_support_is_menu_only_across_views(self):
+        browser=self.browse()
+        for width,height in ((390,844),(1366,850),(844,390)):
+            for teacher in (False,True):
+                with self.subTest(width=width,teacher=teacher):
+                    client=self.client(teacher=True) if teacher else self.client(student_id='ha',student_version=0)
+                    client.environ_base['REMOTE_ADDR']=f'192.0.2.{30+[390,1366,844].index(width)*2+int(teacher)}'
+                    page=self.open(browser,client,width,height)
+                    for view_name in (('teacher','dailyBeatitudes','sevenBeatitudes') if teacher else ('student','dailyBeatitudes','sevenBeatitudes')):
+                        page.evaluate('(name)=>view(name)',view_name)
+                        expect(page.locator('#supportFloat')).to_be_hidden()
+                        expect(page.locator('#supportNav')).to_be_hidden()
+                        expect(page.locator('#contactCenterOpen')).to_be_hidden()
+                        page.locator('#studioHeaderMenuToggle').click()
+                        support=page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True)
+                        expect(support).to_have_count(1)
+                        support.click()
+                        expect(page.locator('#learningToolsDialog')).to_be_visible()
+                        page.locator('#learningToolsClose').click()
+                    page.close()
     def test_short_contact_link_directly_opens_existing_support_for_guest_and_member(self):
         browser = self.browse()
         for member in (False, True):
@@ -565,7 +610,8 @@ class LayoutConsistency(unittest.TestCase):
         expect(desk).to_be_visible()
         page.locator('#learningToolsClose').click()
         page.evaluate('config.contactAI=true')
-        page.locator('#supportFloat').click()
+        page.locator('#studioHeaderMenuToggle').click()
+        page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True).click()
         expect(desk.locator('[name=email]')).to_have_count(0)
         with patch.dict(os.environ,ANTHROPIC_API_KEY='mock',CONTACT_AI_APPROVED='1'),patch.object(agent,'urlopen',return_value=provider('answer','구매 내역에서 확인할 수 있어요.')) as call:
             desk.locator('textarea').fill('결제한 주문은 어디서 볼 수 있나요?')
@@ -580,7 +626,8 @@ class LayoutConsistency(unittest.TestCase):
             call.assert_called_once()
         page.reload()
         expect(page.locator('body')).to_have_attribute('data-studio-session-role','student')
-        page.locator('#supportFloat').click()
+        page.locator('#studioHeaderMenuToggle').click()
+        page.locator('#studioHeaderOptions').get_by_role('button',name='고객센터',exact=True).click()
         desk.locator('.support-log summary').first.click()
         expect(desk.locator('.support-answer').first).to_contain_text('구매 내역')
         page.close()

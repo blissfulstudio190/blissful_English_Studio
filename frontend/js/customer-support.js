@@ -211,44 +211,7 @@ function receivedPaymentQuestion(){
  return receivedQuestion;
 }
 
-// Keep the floating button clear of interactive controls as the page scrolls.
-function placeLauncher(launcher){
- let frame=0,offset=0;
- function place(){
-  frame=0;
-  const box=launcher.getBoundingClientRect();
-  if(!box.width)return;
-  if(document.documentElement.matches('[data-loading],[data-switching]'))return;
-  const bottom=box.bottom-offset;
-  let next=0;
-  for(let i=0;i<5;i++){
-   const y=bottom+next;
-   const hits=new Set();
-   for(let x=box.left+5;x<box.right;x+=26){
-    for(const py of [y-5,y-22,y-40]){
-     for(const element of document.elementsFromPoint(x,py)){
-      const control=element.closest('button,input,textarea,select,summary,a,[role="button"],[contenteditable=true],.calendar,.booking-summary .summary-grid');
-      if(control&&control!==launcher)hits.add(control);
-     }
-    }
-   }
-   if(!hits.size)break;
-   const above=Math.min(...[...hits].map(el=>el.getBoundingClientRect().top))-bottom-6;
-   if(bottom+above<115||above>=next)break;
-   next=above;
-  }
-  if(offset!==next){offset=next;launcher.style.setProperty('--support-offset',offset+'px')}
- }
- const update=()=>{if(!frame)frame=requestAnimationFrame(place)};
- window.addEventListener('scroll',update,{passive:true});
- window.addEventListener('resize',update);
- // Settle the launcher in the same paint that reveals the page.
- new MutationObserver(place).observe(document.documentElement,{attributeFilter:['data-loading','data-switching']});
- new ResizeObserver(update).observe(launcher);
- new ResizeObserver(update).observe(document.querySelector('main'));
-}
 function init(){
- placeLauncher($('#supportFloat'));
  document.querySelectorAll('[data-payment-question]').forEach(paymentQuestion);
  document.querySelectorAll('a[data-support-topic]').forEach(configureLink);
  document.addEventListener('click',event=>{

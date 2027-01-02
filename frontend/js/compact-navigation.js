@@ -154,6 +154,20 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
 (()=>{
  const nav=document.getElementById('studioHeaderNav'),toggle=document.getElementById('studioHeaderMenuToggle');
  if(!nav||!toggle)return;
+ // Hide, never move, the guest launcher if it covers a real control.
+ const support=document.getElementById('supportFloat');
+ let frame=0;
+ function protect(){
+  if(frame||role!=='guest')return;
+  frame=requestAnimationFrame(()=>{
+   frame=0;const r=support.getBoundingClientRect();if(!r.width)return;
+   support.toggleAttribute('data-support-obstructed',[...document.querySelectorAll(':is(main,footer) :is(button,a,input,select,textarea,summary)')].some(e=>{
+    const b=e.getBoundingClientRect();return b.left<r.right&&b.right>r.left&&b.top<r.bottom&&b.bottom>r.top;
+   }));
+  });
+ }
+ for(const event of ['scroll','resize','focusout'])window.addEventListener(event,protect,{passive:true});
+ new MutationObserver(protect).observe(document.querySelector('main'),{subtree:true,childList:true});
  const primary={teacher:['adminCalendarNav','extraNav','teacherReaderNav'],guest:['dailyNav','favbreadNav','neighborsNav','studentNav','passNav','headerStudentSignIn']};
  const shared={dailyBeatitudes:'dailyNav',neighborsPage:'neighborsNav',sharedNotesPage:'sharedNotesNav',reviews:'reviewNav',about:'aboutNav',passes:'passNav',cart:'passNav',checkout:'passNav',orderReceived:'passNav'};
  const views={
@@ -163,9 +177,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   // STUDIO_MEMBER_ONLY_END
   guest:{...shared,sevenBeatitudes:'favbreadNav',loginPage:'headerStudentSignIn',signupPage:'headerStudentSignIn'}
  };
- const floating=matchMedia('(max-width:960px),(max-width:1100px) and (max-height:540px)');
- let lastView='account';
- floating.addEventListener('change',()=>sync(lastView));
  const links=[...nav.querySelectorAll('button.link')],path=toggle.querySelector('svg path');
  const sources=()=>[...nav.querySelectorAll('.nav-left > button.link,.nav-right > button.link,.header-student-session > button.link')];
  let role='';
@@ -181,7 +192,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
  const memberServices=window.StudioBottomMenu?.serviceIds||['studentNav',...brands];
  services.student=[...memberServices,...other];
- primary.student=[...memberServices,'bookNav','supportNav'];
+ primary.student=[...memberServices,'bookNav'];
  const lesson=document.getElementById('studentNav'),lessonLabel=lesson?.querySelector('.header-menu-label'),lessonName=lessonLabel?.textContent;
  // STUDIO_MEMBER_ONLY_END
  function placeServices(){
@@ -264,12 +275,10 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  // STUDIO_MEMBER_ONLY_END
  function addSupport(menu){
   const source=document.getElementById('supportNav');
-  if(!source||menu.querySelector('[data-overflow-source=supportNav],[data-shortcut=contact]'))return;
+  if(!source||source.hidden||menu.querySelector('[data-overflow-source=supportNav],[data-shortcut=contact]'))return;
   const item=source.cloneNode(true);
   item.removeAttribute('id');
   item.className='link studio-adaptive-item';
-  item.removeAttribute('data-compact-primary');
-  item.removeAttribute('data-header-icon-only');
   item.dataset.shortcut='contact';
   item.onclick=()=>{strip.close();toggle.focus({preventScroll:true});source.click()};
   menu.prepend(item);
@@ -277,7 +286,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
  function arrangeMenu(menu){
   if(role==='guest'){addSupport(menu);return}
   // STUDIO_MEMBER_ONLY: the light homepage leaves this out.
-  if(role==='teacher'){addWorkspace(menu);alignPanel(menu,toggle);return}
+  if(role==='teacher'){addWorkspace(menu);addSupport(menu);alignPanel(menu,toggle);return}
   if(role!=='student')return;
   const profile=document.getElementById('profileNav');
   if(profile){
@@ -310,8 +319,8 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   // STUDIO_MEMBER_ONLY_END
  }
  const strip=installStudioAdaptiveNavigation(nav,toggle,{sources,onOpen:arrangeMenu,// With the bottom menu on screen, only its own button is marked as the current page.
-  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
- nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close()});
+  active:el=>!window.StudioBottomMenu?.active()&&(el.getAttribute('aria-current')==='page'||!!el.querySelector('[aria-current="page"]')),priority:el=>el.hasAttribute('data-compact-primary')?role==='guest'&&rank[el.id]||1:0,pinPrimary:()=>role==='student',menuOnly:el=>el.id==='supportNav'||role==='guest'&&el.id==='reviewNav'||role==='teacher'&&['sharedNotesNav','reviewNav'].includes(el.id),maxVisible:available=>document.body.dataset.studioSessionRole!=='guest'&&available<380?1:Infinity});
+ nav.addEventListener('click',event=>{if(event.target.closest('button[data-compact-primary],#siteNoticeBell'))strip.close();protect()});
  function alignOpenMenus(){
   if(role==='student'||role==='teacher')alignPanel(nav.querySelector(':scope > .studio-adaptive-menu'),toggle);
  }
@@ -325,7 +334,6 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   // STUDIO_MEMBER_ONLY_END
  }
  function sync(view){
-  lastView=view;
   const nextRole=document.body.dataset.studioSessionRole||'guest';
   // The bottom menu takes over on a member's phone. The header then keeps the bell and ☰.
   window.StudioBottomMenu?.sync(view);
@@ -334,7 +342,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   if(!bottom&&nextRole==='student'&&!memberNav())destinations.splice(destinations.indexOf('neighborsNav'),1,'passNav');
   // STUDIO_MEMBER_ONLY_END
   for(const link of links){
-   if(link.id==='supportNav')link.classList.toggle('hidden',floating.matches||nextRole==='teacher');
+   if(link.id==='supportNav')link.classList.toggle('hidden',nextRole==='guest');
    link.toggleAttribute('data-compact-primary',destinations.includes(link.id));
    const selected=link.id===activeId&&!link.hidden&&!link.classList.contains('hidden');
    if(selected&&link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');else if(!selected&&link.hasAttribute('aria-current'))link.removeAttribute('aria-current');
@@ -354,7 +362,7 @@ function installStudioAdaptiveNavigation(root, trigger, {sources,active,priority
   // STUDIO_MEMBER_ONLY_END
   placeNotices();
   setAvatar(typeof student==='object'?student?.avatar:null);
-  strip.schedule();
+  strip.schedule();protect();
  }
  window.StudioCompactNavigation=Object.freeze({sync,setAvatar});
  toggle.hidden=false;
