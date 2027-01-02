@@ -209,6 +209,7 @@ def new_comments(c, me):
         AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=gc.id)
         AND ({tagged} OR gc.garden=:me OR EXISTS(SELECT 1 FROM garden_comment_replies r JOIN garden_comments p ON p.id=r.parent
              WHERE r.comment=gc.id AND p.author=:me) OR gc.author=gc.garden AND EXISTS(SELECT 1 FROM garden_comments mine
-             WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created))
+             WHERE mine.garden=gc.garden AND mine.author=:me AND mine.created<gc.created
+             AND NOT EXISTS(SELECT 1 FROM garden_water_encouragements e WHERE e.comment=mine.id)))
         ORDER BY gc.created DESC LIMIT 50""", dict(me=me)).fetchall()
 
