@@ -674,12 +674,15 @@ function postSlides(post,start=0,open=false){
  }
  track.addEventListener('scroll',()=>{
   // The browser scrolls on its own while the frame changes size; that is not a swipe.
-  if(track.clientWidth!==width)return;
+  if(!width||track.clientWidth!==width)return;
   const now=Math.max(0,Math.min(total-1,Math.round(track.scrollLeft/(track.clientWidth||1))));
   if(now!==at){at=now;paint()}
  },{passive:true});
  // A resized or rotated screen keeps the same image in view.
- new ResizeObserver(()=>{width=track.clientWidth;track.scrollTo({left:at*width,behavior:'instant'})}).observe(track);
+ new ResizeObserver(()=>{
+  const next=track.clientWidth;if(!next||next===width)return;
+  width=next;track.scrollTo({left:at*width,behavior:'instant'});
+ }).observe(track);
  track.addEventListener('keydown',e=>{
   const step={ArrowLeft:-1,ArrowRight:1}[e.key];
   if(step){e.preventDefault();go(Math.max(0,Math.min(total-1,at+step)))}

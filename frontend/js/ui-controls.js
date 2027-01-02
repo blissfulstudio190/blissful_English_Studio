@@ -14,6 +14,7 @@ function button(text,cls,fn){
  return action;
 }
 
+// STUDIO_DEFERRED_HOME_CONTROLS
 // Compact carousel position, shared by the light content home and the full Toofish viewer.
 // At most seven dots: the smaller end dots indicate pictures outside this window.
 function studioPageDots(element,total){
