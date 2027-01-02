@@ -1687,7 +1687,6 @@ class AttachmentBrowser(unittest.TestCase):
             teacher.set_viewport_size(dict(width=width,height=height))
             self.assertLessEqual(editor.evaluate('d=>d.scrollWidth-d.clientWidth'),1)
             self.shot(teacher,f'content-question-editor-{width}')
-        teacher.once('dialog',lambda d:d.accept())
         bulk.click()
         expect(editor.get_by_text('재생성 요청 완료.',exact=False)).to_be_visible()
         self.assertEqual(calls,[dict(post_id=text_id,action='regenerate_post',
