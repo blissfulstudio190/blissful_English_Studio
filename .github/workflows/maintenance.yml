@@ -20,6 +20,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m unittest discover -s tests -p test_maintenance.py -v
+      - run: python -m unittest discover -s tests -p test_architecture.py -v
       - run: python -m unittest discover -s tests -p test_scheduled_jobs.py -v
       - run: python -m unittest discover -s tests -p test_maintenance_switch.py -v
       - run: python -m unittest discover -s tests -p test_ci_minutes.py -v

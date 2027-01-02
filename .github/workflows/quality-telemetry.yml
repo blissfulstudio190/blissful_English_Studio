@@ -49,6 +49,12 @@ jobs:
           if p.exists() and p.stat().st_size:
               data=json.loads(p.read_text())
               print('Potential secret matches:',sum(len(x) for x in data.get('results',{}).values()))
+          p=Path('dependency-audit.json')
+          if p.exists() and p.stat().st_size:
+              for package in json.loads(p.read_text()).get('dependencies',[]):
+                  for issue in package.get('vulns',[]):
+                      fixed=', '.join(issue.get('fix_versions',[])) or 'no fixed release yet'
+                      print(f"::warning title=Vulnerable dependency::{package['name']} {package['version']}: {issue['id']} (fixed in {fixed})")
           p=Path('source-audit.json')
           if p.exists() and p.stat().st_size:
               data=json.loads(p.read_text())
