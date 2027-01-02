@@ -67,6 +67,33 @@ class ContentQuestionTests(unittest.TestCase):
         teacher_change(self.c,'post',self.post,dict(common,action='edit',value=changed))
         finish(self.c,claimed,fixture(),4)
         self.assertEqual(bank_rows(self.c,'post',self.post)[0]['levels']['normal'],changed)
+    def test_whole_post_regeneration_is_atomic_and_preserves_existing_bank(self):
+        job,_=claim_next(self.c,1)
+        finish(self.c,job,fixture(),2)
+        def snapshot():
+            return [{k:r[k] for k in ('id','revision','source')} for r in bank_rows(self.c,'post',self.post)]
+        stale=snapshot()
+        stale[1]['revision']=999
+        with self.assertRaises(ValueError):
+            teacher_change(self.c,'post',self.post,dict(action='regenerate_post',passages=stale))
+        self.assertEqual(bank_rows(self.c,'post',self.post)[0]['state'],'ready')
+        request=dict(action='regenerate_post',passages=snapshot())
+        teacher_change(self.c,'post',self.post,request)
+        rows=bank_rows(self.c,'post',self.post)
+        self.assertEqual([r['state'] for r in rows],['pending','pending'])
+        self.assertEqual(rows[0]['levels'],fixture())
+        with self.assertRaises(ValueError):
+            teacher_change(self.c,'post',self.post,request)
+        running,_=claim_next(self.c,3)
+        before=bank_rows(self.c,'post',self.post)
+        teacher_change(self.c,'post',self.post,dict(action='regenerate_post',passages=snapshot()))
+        self.assertEqual(bank_rows(self.c,'post',self.post),before)
+        finish(self.c,running,fixture(),4)
+        self.assertEqual(bank_rows(self.c,'post',self.post)[0]['state'],'ready')
+        self.post['published']=False
+        with self.assertRaises(ValueError):
+            teacher_change(self.c,'post',self.post,dict(action='regenerate_post',passages=snapshot()))
+
     def test_private_and_provider_budget(self):
         self.post['published']=False;self.save()
         self.assertIsNone(claim_next(self.c,1)[0])

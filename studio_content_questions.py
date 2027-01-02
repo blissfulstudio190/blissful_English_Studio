@@ -197,7 +197,29 @@ def generate_next(context, paid, transport):
     return True if data is not None or continue_other else None
 
 
+def regenerate_post(c, ident, post, body):
+    """Queue every current passage atomically, retaining existing data during refresh."""
+    if post.get('published') is not True:
+        raise ValueError('공개 콘텐츠의 문제만 생성할 수 있어요.')
+    rows=bank_rows(c,ident,post)
+    expected=[dict(id=r['id'],revision=r['revision'],source=r['source']) for r in rows]
+    if not expected or body.get('passages') != expected:
+        raise ValueError('원문 또는 문제가 변경되었어요. 다시 열어 주세요.')
+    for row in rows:
+        # An already queued/running passage will produce the requested new bank.
+        if row['state'] in ('pending','running') and c.execute(
+            'SELECT 1 FROM studio_content_questions WHERE post_id=? AND cut_id=? AND source_key=?',
+            (ident,row['id'],source_key(row['source']))).fetchone():
+            continue
+        c.execute("""INSERT INTO studio_content_questions(post_id,cut_id,source_key,state,revision)
+            VALUES(?,?,?,'pending',1)
+            ON CONFLICT(post_id,cut_id,source_key) DO UPDATE SET state='pending',attempts=0,
+            retry_at=0,claim=NULL,revision=revision+1""",(ident,row['id'],source_key(row['source'])))
+
+
 def teacher_change(c, ident, post, body):
+    if body.get('action')=='regenerate_post':
+        return regenerate_post(c,ident,post,body)
     cut=body.get('cut_id'); text=dict(passage_sources(post)).get(cut)
     if text is None or body.get('source')!=text:
         raise ValueError('원문이 변경되었어요. 다시 열어 주세요.')
@@ -257,12 +279,12 @@ def register_routes(app, transport):
                 if not post:
                     return context.error('콘텐츠를 찾을 수 없어요.',404)
                 if request.method=='POST':
-                    if body.get('action')=='regenerate' and (not transport.enabled() or not context.is_live_member_environment()):
+                    if body.get('action') in ('regenerate','regenerate_post') and (not transport.enabled() or not context.is_live_member_environment()):
                         return context.error('Claude 문제 생성을 사용할 수 없어요.',503)
                     teacher_change(c,ident,post,body)
                     c.commit()
                 rows=bank_rows(c,ident,post)
-            if body.get('action')=='regenerate' and transport.enabled():
+            if body.get('action') in ('regenerate','regenerate_post') and transport.enabled():
                 transport.wake()
             return private_json(items=rows,enabled=transport.enabled())
         except (ValueError,TypeError,KeyError) as exc:

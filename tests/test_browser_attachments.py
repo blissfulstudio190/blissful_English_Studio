@@ -1668,6 +1668,30 @@ class AttachmentBrowser(unittest.TestCase):
         teacher.evaluate("id=>openContentQuestionEditor({id,published:true})",text_id)
         editor=teacher.locator('#contentQuestionDialog')
         expect(editor).to_be_visible()
+        # The real editor stays protected when the provider is disabled; test the
+        # bulk request contract with a synthetic response, never a paid call.
+        bulk=editor.get_by_role('button',name='게시물 전체 학습 문제 재생성')
+        expect(bulk).to_be_visible()
+        calls=[]
+        def mock_bulk_questions(route):
+            if route.request.method=='POST':
+                calls.append(route.request.post_data_json)
+            route.fulfill(json=dict(enabled=True,items=[dict(id='text:0',source=source,
+                revision=1,state='pending' if calls else 'ready',levels=bank)]))
+        teacher.route('**/api/admin/content-questions*',mock_bulk_questions)
+        editor.get_by_role('button',name='새로고침').click()
+        expect(bulk).to_be_enabled()
+        for width,height in ((320,700),(844,390),(1280,800)):
+            teacher.set_viewport_size(dict(width=width,height=height))
+            self.assertLessEqual(editor.evaluate('d=>d.scrollWidth-d.clientWidth'),1)
+            self.shot(teacher,f'content-question-editor-{width}')
+        teacher.once('dialog',lambda d:d.accept())
+        bulk.click()
+        expect(editor.get_by_text('재생성 요청 완료.',exact=False)).to_be_visible()
+        self.assertEqual(calls,[dict(post_id=text_id,action='regenerate_post',
+            passages=[dict(id='text:0',source=source,revision=1)])])
+        teacher.unroute('**/api/admin/content-questions*',mock_bulk_questions)
+        editor.get_by_role('button',name='새로고침').click()
         editor.get_by_label('난이도').select_option('normal')
         question=editor.get_by_label('독해 질문')
         expect(question).to_have_value('What did the narrator read?')

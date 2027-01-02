@@ -224,7 +224,7 @@ function dailyAdminEdit(p,card){if(!canManagePosts()||!canReplacePostEditor('inl
 async function openContentQuestionEditor(post){
  if(!canManagePosts()||local)return;
  const owner=communityOwner(),dialog=studioFormDialog('contentQuestionDialog','contentQuestionTitle');
- const title=make('h2','','AI 학습 문제'),status=make('p','message'),fields=make('div','quiz-editor-fields'),cutSelect=make('select'),levelSelect=make('select');
+ const title=make('h2','','AI 학습 문제'),status=make('p','message'),fields=make('div','quiz-editor-fields'),progress=make('p','tiny'),cutSelect=make('select'),levelSelect=make('select');
  title.id='contentQuestionTitle';status.setAttribute('role','status');cutSelect.setAttribute('aria-label','문단');levelSelect.setAttribute('aria-label','난이도');
  const head=make('div','month'),actions=make('div','board-actions'),current=()=>canManagePosts()&&communityOwner()===owner&&dialog.open;
  let items=[],dirty=false,busy=false,enabled=false,index=0,level='easy',controls={};
@@ -232,13 +232,14 @@ async function openContentQuestionEditor(post){
  for(const [value,label] of scrapLevels)choose(levelSelect,value,label);
  head.append(title,button('닫기','secondary',()=>{if(!dirty||confirm('저장하지 않은 변경을 취소할까요?'))dialog.close()}));
  dialog.oncancel=e=>{if(dirty&&!confirm('저장하지 않은 변경을 취소할까요?'))e.preventDefault()};
- dialog.replaceChildren(head,cutSelect,levelSelect,fields,status,actions);
+ dialog.replaceChildren(head,progress,cutSelect,levelSelect,fields,status,actions);
  const sync=()=>{
   cutSelect.disabled=levelSelect.disabled=busy;
-  save.disabled=busy||!items[index]?.levels?.[level];remove.disabled=save.disabled;regen.disabled=busy||!enabled||!post.published||!items[index];refresh.disabled=busy;
+  save.disabled=busy||!items[index]?.levels?.[level];remove.disabled=save.disabled;regen.disabled=busy||!enabled||!post.published||!items[index];refresh.disabled=busy;regenAll.disabled=busy||!enabled||!post.published||!items.length;
  };
  const paint=()=>{
   fields.replaceChildren();controls={};dirty=false;cutSelect.value=String(index);levelSelect.value=level;
+  progress.textContent=items.length?'준비 완료 '+items.filter(item=>item.state==='ready').length+' / '+items.length+' · 생성 중·대기 '+items.filter(item=>['pending','running'].includes(item.state)).length+' · 실패 '+items.filter(item=>item.state==='failed').length:'';
   const item=items[index];if(!item){fields.append(make('p','','학습할 영어 원문이 없습니다.'));sync();return}
   fields.append(make('p','scrap-lesson-english',item.source));
   const q=item.levels?.[level];
@@ -257,7 +258,7 @@ async function openContentQuestionEditor(post){
    if(!current())return;
    items=result.items||[];enabled=!!result.enabled;index=Math.min(index,Math.max(0,items.length-1));cutSelect.replaceChildren();
    items.forEach((item,i)=>choose(cutSelect,String(i),(i+1)+' · '+(item.state==='ready'?'준비 완료':item.state==='failed'?'생성 실패':item.state==='running'?'생성 중':'대기')));
-   status.textContent=data?.action==='regenerate'?'재생성 요청 완료. 잠시 후 새로고침해 주세요.':data?'저장했어요.':'';
+   status.textContent=['regenerate','regenerate_post'].includes(data?.action)?'재생성 요청 완료. 잠시 후 새로고침해 주세요.':data?'저장했어요.':'';
    paint();
   }catch(e){if(current())status.textContent=e.message}
   finally{busy=false;if(current())sync()}
@@ -266,9 +267,10 @@ async function openContentQuestionEditor(post){
  const save=button('저장','primary',()=>{const value={distractors:[],blank_distractors:[]};for(const [key,input] of Object.entries(controls))value[key]=key.endsWith('distractors')?input.value.split(/\n/).map(s=>s.trim()).filter(Boolean):input.value;change('edit',value)});
  const remove=button('이 난이도 삭제','danger',()=>{if(confirm('이 난이도의 생성 문제를 삭제할까요?'))change('delete')});
  const regen=button('문단 문제 재생성','secondary',()=>{if(confirm('이 문단의 모든 난이도 문제를 Claude로 재생성할까요? 기존 편집 내용은 새 결과로 교체됩니다.'))change('regenerate')});
+ const regenAll=button('게시물 전체 학습 문제 재생성','secondary',()=>{if(confirm('이 게시물의 '+items.length+'개 문단, 모든 난이도 문제를 Claude로 재생성할까요? 기존 편집 내용은 새 결과로 교체됩니다.'))void load({action:'regenerate_post',passages:items.map(({id,revision,source})=>({id,revision,source}))})});
  const refresh=button('새로고침','secondary',()=>{if(!dirty||confirm('저장하지 않은 변경을 취소할까요?'))void load()});
  const switching=(which)=>{if(dirty&&!confirm('저장하지 않은 변경을 취소할까요?')){cutSelect.value=String(index);levelSelect.value=level;return}if(which==='cut')index=Number(cutSelect.value);else level=levelSelect.value;paint()};
- cutSelect.onchange=()=>switching('cut');levelSelect.onchange=()=>switching('level');actions.append(save,remove,regen,refresh);
+ cutSelect.onchange=()=>switching('cut');levelSelect.onchange=()=>switching('level');actions.append(save,remove,regen,regenAll,refresh);
  showTemporaryDialog(dialog);void load();
 }
 function renderDailyAdmin(){if(dailyAdminOwner!==communityOwner()||!admin||student)return;const el=$('#dailyAdminList');el.replaceChildren();const batch=studioListPage(dailyAdminRows,dailyAdminPage,5);dailyAdminPage=batch.page;if(!dailyAdminRows.length)el.append(make('p','tiny','등록된 콘텐츠가 없습니다.'));else if(batch.items.some(p=>p.engagement))el.append(make('div','tiny',toofishStatsHint));for(const p of batch.items){const row=make('div','daily-admin-row'),info=make('div');const title=button(p.title,'daily-title-toggle',()=>openDailyPostPopup(p,true));title.setAttribute('aria-haspopup','dialog');info.append(title,dailyCategoryChip(p.category),make('p','tiny',p.source+' · '+(p.published?'공개':'비공개 초안')));const engagement=dailyPostStats(p);if(engagement)info.append(engagement);const actions=make('div','daily-admin-buttons');if(socialShareable(p,'daily-beatitudes'))actions.append(button('SNS 발행','secondary',()=>openRegularSocial(p,'daily')));if(!local)actions.append(button('AI 학습 문제','secondary',()=>openContentQuestionEditor(p)));actions.append(button('수정','secondary',()=>dailyAdminEdit(p)),dailyDeleteButton(p,true));appendEditFeedback(info,dailyEditFeedback,p.id);row.append(info,actions);el.append(row)}const pager=make('div','board-pagination');el.append(pager);studioPager(pager,batch,p=>{dailyAdminPage=p;renderDailyAdmin()})}
