@@ -55,3 +55,16 @@ The existing diary, vocabulary, note and topic tests use disposable fixtures and
 ### Phase 3 — Reader file activity lifecycle
 
 `createReaderFileActivity` owns only the upload/open notice's private version token and accepts paint, hide and displayed-sheet preparation ports. The Reader remains responsible for owner checks, file transfer, library mutations, PDF rendering and its existing notice DOM. Stale completion, account change, independent instances and failure/retry are covered by eight offline synthetic tests. The factory stays in the existing lazy study bundle (no additional network request); this does not yet separate Reader's full document, annotation or playback state. No persistence, permission or API changes. The focused Node tests passed locally; the full checkout could not be cloned (DNS), so draft learning-core and full browser CI remain required. Do not mark the overall refactor complete.
+
+### Phase 4 — automated architecture governance
+
+`tests/test_architecture.py` runs in Maintenance contracts on every pull request, drafts included. It needs no application, database or browser. It enforces:
+
+- No import-time cycle between server modules. The eight-module payment cycle (invoices, manual invoices, paid orders, pass orders, review rewards, lesson reviews, notice visibility, invoice payments) is gone: the teacher-side name formatter moved from `studio_pass_orders` to its owner, `studio_member_names`. Output is unchanged.
+- Four remaining groups that import one another inside functions are listed by name in `DEFERRED_CYCLES`. Removing one means deleting its line; a new one fails.
+- Shared foundations import only one another, with the two named exceptions of `studio_request_context`. Nothing imports `app.py`.
+- All browser bundles together declare each global name once. Classic scripts otherwise let a later function silently replace an earlier one.
+- Every test file is executed by a workflow. Seventeen were not, including instructor permissions, leftover passes and the whole content-home suite. Three content-home tests had gone stale unnoticed against approved changes of January 1–2, 2027.
+- No provider credential, environment file or database is tracked by git.
+
+This does not make the browser features independent modules: they still share the classic-script global scope.

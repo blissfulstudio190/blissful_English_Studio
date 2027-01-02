@@ -5,6 +5,7 @@ import time
 from contextlib import contextmanager
 from functools import wraps
 from datetime import date, datetime, timedelta
+from ipaddress import ip_address, ip_network
 
 from flask import has_request_context, jsonify, request, session
 
@@ -25,8 +26,23 @@ def in_review_scope():
     return bool(review_request() or session.get('review_scope'))
 
 
-def throttled(kind,limit=12):
-    return rate_limited(settings.ATTEMPTS, (kind, request.remote_addr), limit, clock=time.monotonic)
+def client_network():
+    """Identify the visitor for request limits, not the hosting proxy everyone shares.
+
+    Render's edge overwrites CF-Connecting-IP, so a visitor cannot choose it there.
+    X-Forwarded-For keeps what the visitor sent and is never trusted.
+    """
+    peer = request.remote_addr
+    if not settings.BEHIND_RENDER: return peer
+    try: address = ip_address(request.headers.get('CF-Connecting-IP','').strip())
+    except ValueError: return peer
+    # One IPv6 customer owns a whole /64 and could use a new address per attempt.
+    return str(ip_network((address,64),strict=False)) if address.version == 6 else str(address)
+
+
+def throttled(kind,limit=12,*,account=None):
+    """Limit one network, or one account across every network when it is named."""
+    return rate_limited(settings.ATTEMPTS, (kind, client_network() if account is None else ('account',account)), limit, clock=time.monotonic)
 
 
 def board_public_id(ident):

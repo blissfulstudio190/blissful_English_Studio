@@ -35,7 +35,7 @@ class InstructorScope(unittest.TestCase):
         """)
         context=SimpleNamespace(db=lambda:nullcontext(db),auth=lambda:session.get('teacher') is True,
             error=lambda message,status=400:(jsonify(error=message),status),
-            review_request=lambda:False,throttled=lambda kind:False,body=lambda:request.json,
+            review_request=lambda:False,throttled=lambda *args, **options: False,body=lambda:request.json,
             student=lambda c:dict(id=session['student_id'],guest_trial=False) if 'student_id' in session else None,
             now=lambda:SimpleNamespace(timestamp=lambda:1234))
         register_instructors(app,context,jsonify,lambda:True)

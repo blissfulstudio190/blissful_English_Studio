@@ -45,9 +45,13 @@ class LaunchReadiness(unittest.TestCase):
         return client
 
     def teacher(self):
+        # A recorded sign-in, as /api/admin/login leaves it; production mode refuses anything less.
+        from studio_admin_session import issue_ticket
         client = self.studio.app.test_client()
+        with self.studio.app.app_context(), self.studio.db() as c:
+            ticket = issue_ticket(c)
         with client.session_transaction() as sess:
-            sess['teacher'] = True
+            sess.update(teacher=True, teacher_ticket=ticket)
         return client
 
     def post(self, client, path, data):

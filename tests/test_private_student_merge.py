@@ -11,7 +11,7 @@ import studio_order_policy as order_policy
 
 
 def merge_function():
-    tree = ast.parse((Path(__file__).resolve().parent / 'studio_member_merge.py').read_text(encoding='utf-8'))
+    tree = ast.parse((Path(__file__).resolve().parents[1] / 'studio_member_merge.py').read_text(encoding='utf-8'))
     node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'merge_private_student_records')
     def studio_read(c, kind=None, owner=None):
         return [dict(json.loads(r['payload']), id=r['id'], kind=r['kind'], owner=r['owner'], created=r['created'])
