@@ -1743,7 +1743,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
   beginJournal.hidden=!allowed||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
-
  }
  // The chosen words in either view, found by source position rather than by highlight.
  function selectedWords(){
