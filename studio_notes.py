@@ -112,9 +112,18 @@ def folders(c, owner):
 
 
 def start_folders(c, owner, stamp):
-    if c.execute('INSERT OR IGNORE INTO student_note_setup VALUES(?)', (owner,)).rowcount:
-        c.executemany('INSERT INTO student_note_folders VALUES(?,?,?,?)',
-                      [(secrets.token_hex(16), owner, name, stamp) for name in STARTER_FOLDERS])
+    """Connections autocommit, so the marker and its folders are saved together or not at all."""
+    if c.execute('SELECT 1 FROM student_note_setup WHERE owner=?', (owner,)).fetchone():
+        return
+    c.execute('BEGIN IMMEDIATE')
+    try:
+        if c.execute('INSERT OR IGNORE INTO student_note_setup VALUES(?)', (owner,)).rowcount:
+            c.executemany('INSERT INTO student_note_folders VALUES(?,?,?,?)',
+                          [(secrets.token_hex(16), owner, name, stamp) for name in STARTER_FOLDERS])
+        c.commit()
+    except BaseException:
+        c.rollback()
+        raise
 
 
 def note_list(c, owner, query='', *, shared=False):

@@ -1487,14 +1487,22 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(bar.locator('button:enabled')).to_have_count(0)
         expect(bar).to_be_hidden()
 
+    def open_reader_selection_menu(self, page):
+        bar = page.locator('#readerSelectionActions')
+        expect(bar).to_be_hidden()
+        menu = page.locator('.reader-mobile-tools > summary')
+        expect(menu).to_be_visible()
+        menu.click()
+        expect(bar).to_be_visible()
+        expect(bar.locator('button:enabled').first).to_be_visible()
+
     def assert_reader_selection_place(self, bar):
-        """As wide as six buttons at most, over the top right corner of the page."""
-        self.assertTrue(bar.evaluate("""el => {
-            const r = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
-            const pane = [...document.querySelectorAll('#readerPaper,#readerPdfPane')].find(e => e.offsetWidth).getBoundingClientRect();
-            return Math.abs(r.right - pane.right) <= 2 && r.width <= Math.min(296 * zoom, pane.width) + 1 &&
-                (Math.abs(r.top - pane.top) <= 4 || Math.abs(r.bottom - pane.top) <= 4);
-        }"""), bar.bounding_box())
+        """The action group fits inside the explicit existing document tools menu."""
+        self.assertTrue(bar.evaluate('''el => {
+            const r = el.getBoundingClientRect(), menu = el.closest('.reader-mobile-tool-fields').getBoundingClientRect();
+            return el.closest('details').open && r.left >= menu.left && r.right <= menu.right + 1 &&
+                r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0;
+        }'''), bar.bounding_box())
 
     def test_reader_pdf_fills_available_viewport(self):
         """Long originals fill the remaining viewport, independent of toolbar height."""
@@ -1594,22 +1602,21 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         before = word.bounding_box()
                         select = word.tap if touch else word.click
                         select()
+                        expect(bar).to_be_hidden()
+                        self.assertEqual(word.bounding_box(), before)
+                        self.open_reader_selection_menu(page)
                         expect(vocab).to_be_visible()
                         expect(vocab).to_be_enabled()
-                        # Showing the folded tools must not move the text being selected.
-                        self.assertEqual(word.bounding_box(), before)
+                        # The explicit menu must not accidentally trigger a save.
                         expect(vocab).to_have_accessible_name('단어장에 추가')
                         self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         expect(vocab.locator('svg')).to_be_visible()
                         self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
-                        self.assertTrue(vocab.evaluate("""button => {
+                        self.assert_reader_selection_place(bar)
+                        self.assertTrue(vocab.evaluate('''button => {
                             const r = button.getBoundingClientRect();
-                            const pane = document.querySelector('#readerPdfPane').getBoundingClientRect();
-                            const dock = document.querySelector('.document-reader-dock').getBoundingClientRect();
-                            return r.top >= dock.bottom - 1 && r.bottom <= pane.top + 64 &&
-                                r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
-                                button.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
-                        }"""))
+                            return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+                        }'''))
                         self.assertTrue(bar.evaluate("""bar => [...bar.querySelectorAll('button:not([hidden])')]
                             .every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44 && b.scrollWidth <= b.clientWidth + 1)"""))
                         if not touch:
@@ -1621,15 +1628,18 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if not touch:
                             expect(page.locator('#readerPdfPane')).to_be_focused()
                         select()
+                        expect(bar).to_be_hidden()
                         expect(vocab).to_be_enabled()
                         page.locator('.reader-pdf-overlay').click(position=dict(x=8, y=160))
                         self.assert_reader_selection_idle(bar)
                         if touch:
                             select()
+                            self.open_reader_selection_menu(page)
                             vocab.tap()
                             expression = 'alternatives'
                         else:
                             word.drag_to(words.last)
+                            self.open_reader_selection_menu(page)
                             vocab.click()
                             expression = 'alternatives today'
                         dialog = page.locator('dialog.notebook-save-dialog')
@@ -1642,6 +1652,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if not touch:
                             page.locator('#readerTextView').click()
                             page.locator('#readerPaper [data-offset]').nth(1).click()
+                            self.open_reader_selection_menu(page)
                             expect(vocab).to_be_enabled()
                             vocab.click()
                             expect(dialog.locator('input')).to_have_value('alternatives')
@@ -1649,7 +1660,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             self.assertFalse(saves)
                         if touch:
                             # Unfolding the toolbar does not bring back tools that cannot be used yet.
-                            page.locator('#readerMobileExpand').click()
+                            if page.locator('#readerMobileExpand').get_attribute('aria-expanded') == 'false':
+                                page.locator('#readerMobileExpand').click()
                             self.assert_reader_selection_idle(bar)
                             page.locator('.reader-mobile-tools > summary').click()
                             for size, columns in ((dict(width=360, height=780), 4), (dict(width=320, height=640), 4),
@@ -1723,19 +1735,14 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     expect(page.locator('#readerPageSidebar')).to_be_hidden()
                     if toggle.is_visible():
                         tools.click()
-                    # The tools unfold directly below the player. Only words they would
-                    # cover move, by exactly the height of the tools.
+                    # Selecting words never opens a menu or changes reading geometry.
                     for place in ('start', 'center'):
                         word.evaluate("(el, block) => { el.scrollIntoView({block}); scrollTo(0, 0) }", place)
                         before = word.bounding_box()
                         word.tap()
-                        expect(bar).to_be_visible()
-                        shown, after = bar.bounding_box(), word.bounding_box()
-                        player = page.locator('.document-reader-dock').bounding_box()
-                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
-                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
-                        covered = before['y'] < shown['y'] + shown['height'] and before['x'] + before['width'] > shown['x']
-                        self.assertAlmostEqual(after['y'] - before['y'], shown['height'] if covered else 0, delta=1)
+                        expect(bar).to_be_hidden()
+                        self.assertEqual(word.bounding_box(), before)
+                        self.open_reader_selection_menu(page)
                         self.assert_reader_selection_place(bar)
                         page.keyboard.press('Escape')
                         expect(bar).to_be_hidden()
@@ -1743,11 +1750,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     if not focus:
                         # While the player is pinned to the screen, the tools stay below it.
                         word.tap()
+                        self.open_reader_selection_menu(page)
                         page.evaluate("() => { const e = document.querySelector('#readerPaper'); e.scrollTop = 1500; scrollTo(0, 60) }")
                         expect(page.locator('#readerBackToReading')).to_be_enabled()
-                        shown, player = bar.bounding_box(), page.locator('.document-reader-dock').bounding_box()
-                        self.assertGreaterEqual(shown['y'], player['y'] + player['height'] - 1)
-                        self.assertLess(shown['y'] - player['y'] - player['height'], 12)
+                        self.assert_reader_selection_place(bar)
                         page.keyboard.press('Escape')
                         page.evaluate('() => scrollTo(0, 0)')
             # Rotating back returns the same buttons to their places.
@@ -1875,7 +1881,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_reader_selection_saves_in_place_without_opening_document_tools(self):
+    def test_reader_selection_saves_only_after_explicit_document_menu(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
         text = 'We came across a quiet garden.'
         items = [dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))]
@@ -1907,28 +1913,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 dialog=page.locator('.notebook-save-dialog[open]')
                 self.assert_reader_selection_idle(tools)
                 word.click()
+                self.open_reader_selection_menu(page)
                 actions=tools.locator('button:visible')
                 for index,name in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기','선택 구간 쉐도잉')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
+                page.locator('.reader-mobile-tools > summary').click()
+                expect(tools).to_be_hidden()
+                self.open_reader_selection_menu(page)
+                page.locator('.reader-mobile-tools > summary').click()
+                expect(tools).to_be_hidden()
                 for width,height,scale in ((320,740,1),(320,840,2),(360,780,1),(390,844,1),(844,390,1),(1366,850,1)):
                     page.set_viewport_size(dict(width=width,height=height))
                     page.evaluate('zoom=>document.body.style.zoom=zoom',scale)
                     word.tap() if width<=390 else word.click()
-                    if width<=390:
-                        expect(page.locator('#readerMobileExpand')).to_have_attribute('aria-expanded','false')
+                    self.open_reader_selection_menu(page)
                     expect(tools.locator('button:visible:enabled')).to_have_count(6)
                     self.assert_notebook_icons(tools, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
-                    self.assertTrue(tools.evaluate('''el=>{
-                        const rect=el.getBoundingClientRect();
-                        const paper=document.querySelector('#readerPaper').getBoundingClientRect();
-                        return !el.matches('.notebook-floating,[popover]') &&
-                            rect.top>=document.querySelector('.document-reader-dock').getBoundingClientRect().bottom-1&&
-                            (rect.top<=paper.top+1||rect.bottom<=paper.top+1) &&
-                            rect.left>=0&&rect.right<=document.documentElement.getBoundingClientRect().right+1;
-                    }'''),width)
                     self.assert_reader_selection_place(tools)
-                    if scale==1:
-                        self.assertTrue(tools.evaluate('''el=>new Set([...el.querySelectorAll('button')].map(b=>b.offsetTop)).size===1'''),width)
                     self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button')].every(b=>{
                         const r=b.getBoundingClientRect();
                         const named=b.querySelector('.notebook-caption').getBoundingClientRect(),inside=named.left>=r.left&&named.right<=r.right&&named.bottom<=r.bottom;
@@ -1942,6 +1943,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     self.assert_reader_selection_idle(tools)
 
                 def save(selector, field, expected, source, ident):
+                    self.open_reader_selection_menu(page)
                     tools.locator(selector).click()
                     expect(dialog.locator(f'[name="{field}"]')).to_have_value(expected)
                     dialog.get_by_role('button',name='저장',exact=True).click()
@@ -1959,6 +1961,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(writes[-1]['source_page'],1)
                 page.locator('#readerFocusToggle').click()
                 word.click()
+                self.open_reader_selection_menu(page)
                 page.keyboard.press('Escape')
                 self.assert_reader_selection_idle(tools)
                 expect(page.locator('#readerFocusToggle')).to_have_attribute('aria-pressed','true')
@@ -1978,6 +1981,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(tools.locator('#readerSelectionVocab')).to_be_enabled()
                 save('#readerSelectionVocab','expression','came','material','lesson')
                 pdf_words.nth(1).hover();page.mouse.down();pdf_words.nth(2).hover();page.mouse.up()
+                self.open_reader_selection_menu(page)
                 tools.locator('#readerSelectionDictionary').click()
                 popup=page.locator('.studio-dictionary')
                 expect(popup.get_by_role('searchbox')).to_have_value('came across')
@@ -2054,6 +2058,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             window.chosenWord=word;
                         }""")
                         lookup = page.locator('#readerSelectionDictionary')
+                        self.open_reader_selection_menu(page)
                         expect(lookup).to_be_enabled()
                         page.wait_for_timeout(300)  # The selection toolbar settles before measuring.
                         before = page.evaluate("()=>[scrollY,document.querySelector('#readerPaper').scrollTop]")
@@ -2263,8 +2268,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     words = page.locator('#readerPaper [data-offset]').filter(has_text='came')
                     expect(words.first).to_be_visible()
                     words.first.click()
-                    # A second tap within half a second belongs to the word, not to tools that unfolded under it.
-                    page.wait_for_timeout(550)
+                    # One tap selects; only the explicit menu exposes the action.
+                    self.open_reader_selection_menu(page)
                     page.locator('#readerSelectionMistake').click()
                     form = page.locator('.notebook-save-dialog')
                     expect(form.locator('[name=before]')).to_have_value('came')
@@ -2347,6 +2352,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 range.selectNodeContents(word);getSelection().removeAllRanges();getSelection().addRange(range);speechCalls.length=0;
             }""")
             lookup = page.locator('#readerSelectionDictionary')
+            self.open_reader_selection_menu(page)
             expect(lookup).to_be_enabled()
             before = page.evaluate(position)
             lookup.click()
