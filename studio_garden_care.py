@@ -134,6 +134,13 @@ def _base_order(c, owner):
 def water_schema(c):
     c.execute("""CREATE TABLE IF NOT EXISTS garden_water(
         owner TEXT, day TEXT, visitor TEXT, PRIMARY KEY(owner,day,visitor))""")
+    # The receipt remains unique per owner/day/visitor, including a same-day plant transition.
+    c.execute("""CREATE TABLE IF NOT EXISTS garden_water_cycles(
+        owner TEXT NOT NULL,day TEXT NOT NULL,visitor TEXT NOT NULL,cycle INTEGER NOT NULL CHECK(cycle>=0),
+        PRIMARY KEY(owner,day,visitor))""")
+    c.execute("""CREATE TRIGGER IF NOT EXISTS remove_water_cycle AFTER DELETE ON garden_water BEGIN
+        DELETE FROM garden_water_cycles WHERE owner=OLD.owner AND day=OLD.day AND visitor=OLD.visitor;
+    END""")
     # When each day's latest water arrived, for its notice.
     c.execute("""CREATE TABLE IF NOT EXISTS garden_water_news(
         owner TEXT NOT NULL, day TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY(owner,day))""")
@@ -209,7 +216,7 @@ def greenhouse(c, owner, growth, order):
                 pot_cycles=[pot for pot in places if pot is not None and pot != growing])
 
 
-def care(c, owner, today, visitor):
+def care(c, owner, today, visitor, scope=None):
     last = c.execute('SELECT MAX(day) FROM learning_garden WHERE owner=? AND day<=?',
                      (owner, today)).fetchone()[0]
     days = (date.fromisoformat(today)-date.fromisoformat(last)).days if last else 0
@@ -217,6 +224,9 @@ def care(c, owner, today, visitor):
     total, fresh, mine = c.execute("""SELECT COUNT(*), TOTAL(day=?1), TOTAL(day=?1 AND visitor=?2)
         FROM garden_water WHERE owner=?3""", (today, visitor, owner)).fetchone()
     wilt = max(0, int(days >= 3) + int(days >= 7) - int(bool(fresh)))
+    if scope is not None:
+        from studio_garden_water_history import water_count
+        total = water_count(c, owner, scope)
     return dict(wilt=wilt, watered=bool(mine), drops=total)
 
 
