@@ -370,9 +370,30 @@ class ContactAgent(unittest.TestCase):
                 'user': {'id': 'private-kakao-id'}, **extra}},
             headers={'X-Booking-Request': '1', 'X-Blissful-Kakao-Key': key})
 
-    def kakao_config(self):
+    def kakao_config(self, host='skill.kakao.com'):
+        import studio_kakao_contact as kakao
+        delay = patch.object(kakao, 'MIN_CALLBACK_DELAY', 0)
+        delay.start()
+        self.addCleanup(delay.stop)
         return patch.dict(os.environ, {'KAKAO_CONTACT_ENABLED': '1', 'KAKAO_CONTACT_SECRET': 'x' * 40,
-            'KAKAO_CONTACT_BOT_ID': 'blissful-bot', 'KAKAO_CONTACT_CALLBACK_HOST': 'skill.kakao.com'})
+            'KAKAO_CONTACT_BOT_ID': 'blissful-bot', 'KAKAO_CONTACT_CALLBACK_HOST': host})
+
+    def assert_kakao_format(self, data):
+        """Limits from Kakao's published skill response format."""
+        outputs = data['template']['outputs']
+        self.assertTrue(1 <= len(outputs) <= 3)
+        for output in outputs:
+            card, text = output.get('textCard'), output.get('simpleText')
+            self.assertTrue(bool(card) != bool(text))
+            if text:
+                self.assertLessEqual(len(text['text']), 1000)
+            else:
+                self.assertLessEqual(len(card['description']), 400)
+                self.assertLessEqual(len(card['buttons']), 3)
+                self.assertTrue(all(len(button['label']) <= 14 for button in card['buttons']))
+        self.assertLessEqual(len(data['template'].get('quickReplies', [])), 10)
+        # Karen must stay reachable from every message the adapter produces.
+        self.assertIn({'action': 'operator', 'label': '상담 연결'}, outputs[-1]['textCard']['buttons'])
 
     def test_kakao_uses_existing_agent_and_shared_guest_limit(self):
         import studio_kakao_contact as kakao
@@ -388,8 +409,11 @@ class ContactAgent(unittest.TestCase):
             saved = self.client(teacher=True).get(PATH).json['items'][0]
             self.assertEqual((saved['source'], saved['kakao_delivery']), ('kakao', 'sent'))
             self.assertTrue(saved['owner'].startswith('guest:'))
-            self.assertEqual(self.kakao_post().status_code, 200)
+            self.assert_kakao_format(callback.call_args[0][1])
+            # A retry keeps waiting for the first answer, without a second charge or delivery.
+            self.assertTrue(self.kakao_post().json['useCallback'])
             call.assert_called_once()
+            callback.assert_called_once()
             with self.studio.db() as c:
                 self.assertEqual(c.execute("SELECT uses FROM contact_ai_daily WHERE owner='guest'").fetchone()[0], 1)
 
@@ -410,6 +434,90 @@ class ContactAgent(unittest.TestCase):
             work.assert_not_called()
             self.assertEqual(self.client(teacher=True).get(PATH).json['items'], [])
 
+    def test_kakao_fixed_answers_and_handoff_need_no_provider_or_callback(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(host=''), patch.object(kakao, 'start_worker') as work:
+            for text, expected in (('수업 취소', '예약 취소'), ('AI 문의: 수업 취소', '예약 취소'),
+                                   ('Cancel a lesson', 'returns no credit'), ('상담원 연결해 주세요', 'Karen'),
+                                   ('Can I talk to a human?', 'Karen'), ('AI question: speak with Karen', 'Karen')):
+                with self.subTest(text=text):
+                    data = self.kakao_post(text, callback=None).json
+                    self.assertIn(expected, str(data))
+                    self.assertNotIn('useCallback', data)
+                    self.assert_kakao_format(data)
+            for entry in self.agent.FAQ.values():
+                for label, prompt, *_ in entry.values():
+                    for text in (label, prompt):
+                        data = self.kakao_post(text, callback=None).json
+                        self.assertNotIn('Claude', str(data), text)
+                        self.assert_kakao_format(data)
+            work.assert_not_called()
+            self.assertEqual(self.client(teacher=True).get(PATH).json['items'], [])
+
+    def test_kakao_one_tap_consent_repeats_only_safe_questions(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(), patch.object(kakao, 'start_worker') as work:
+            for text, message in (('수강료가 얼마예요?', 'AI 문의: 수강료가 얼마예요?'),
+                                  ('How much is a lesson?', 'AI question: How much is a lesson?')):
+                data = self.kakao_post(text).json
+                self.assert_kakao_format(data)
+                button = data['template']['outputs'][0]['textCard']['buttons'][0]
+                self.assertEqual((button['action'], button['messageText']), ('message', message))
+            for text in ('제 번호는 010-1234-5678', 'AI 문의: 010-1234-5678', 'a@example.com', '', 'AI 문의:', '가' * 201):
+                data = self.kakao_post(text).json
+                self.assert_kakao_format(data)
+                self.assertNotIn('messageText', str(data['template']['outputs']), text)
+            work.assert_not_called()
+            self.assertTrue(self.kakao_post(message).json['useCallback'])
+            work.assert_called_once()
+        kakao.WORKERS.release()
+
+    def test_kakao_unconfirmed_callback_host_is_reported_without_the_url(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(host=''), patch.object(kakao, 'start_worker') as work, \
+                self.assertLogs(self.studio.app.logger, 'WARNING') as logs:
+            data = self.kakao_post(callback='https://new.kakao.com/one-use-token').json
+            self.assertNotIn('useCallback', data)
+            self.assert_kakao_format(data)
+            work.assert_not_called()
+        self.assertIn('new.kakao.com', str(logs.output))
+        self.assertNotIn('one-use-token', str(logs.output))
+
+    def test_kakao_busy_workers_and_exhausted_quota_offer_a_person(self):
+        import studio_kakao_contact as kakao
+        with self.kakao_config(), patch.object(kakao, 'start_worker', side_effect=kakao.worker), \
+                patch.object(kakao, 'send_callback', return_value=True) as callback, \
+                patch.object(self.agent, 'urlopen') as provider_call:
+            with patch.object(self.agent, 'GUEST_DAILY_LIMIT', 0):
+                self.assertTrue(self.kakao_post().json['useCallback'])
+            self.assert_kakao_format(callback.call_args[0][1])
+            self.assertIn('상담 연결', str(callback.call_args[0][1]))
+            kakao.WORKERS.acquire(); kakao.WORKERS.acquire()
+            try:
+                busy = self.kakao_post(callback='https://skill.kakao.com/callback/two').json
+            finally:
+                kakao.WORKERS.release(); kakao.WORKERS.release()
+            self.assert_kakao_format(busy)
+            self.assertNotIn('useCallback', busy)
+            provider_call.assert_not_called()
+            # A refused request leaves no record, so the same question can be asked again.
+            self.assertEqual(len(self.client(teacher=True).get(PATH).json['items']), 1)
+
+    def test_kakao_callback_waits_until_kakao_has_our_first_response(self):
+        import studio_kakao_contact as kakao
+        with patch.object(kakao.agent, 'answer', return_value=None), patch.object(kakao, 'mark_delivery'), \
+                patch.object(kakao, 'send_callback', return_value=True), patch.object(kakao.time, 'sleep') as sleep:
+            kakao.WORKERS.acquire()
+            kakao.worker('x', 'https://skill.kakao.com/x', time.monotonic(), self.studio.app.logger)
+            self.assertGreater(sleep.call_args[0][0], 1.5)
+
+    def test_kakao_long_answers_are_split_not_truncated(self):
+        import studio_kakao_contact as kakao
+        text = '가' * self.agent.ANSWER_LIMIT
+        data = kakao.reply(text)
+        self.assert_kakao_format(data)
+        self.assertEqual(''.join(o['simpleText']['text'] for o in data['template']['outputs'] if 'simpleText' in o), text)
+
     def test_kakao_account_questions_never_read_student_data(self):
         import studio_kakao_contact as kakao
         with self.kakao_config(), patch.object(kakao, 'start_worker', side_effect=kakao.worker), \
@@ -417,7 +525,7 @@ class ContactAgent(unittest.TestCase):
                 patch.object(self.agent, 'urlopen', return_value=provider('passes')), \
                 patch.dict(self.agent.ACCOUNT_REPLIES, {'passes': lambda *_: self.fail('guest read account data')}):
             self.assertTrue(self.kakao_post(utterance='AI 문의: 내 남은 수강권').json['useCallback'])
-            self.assertIn('공식 홈페이지', str(callback.call_args[0][1]))
+            self.assertIn('공식 홈페이지에 로그인', str(callback.call_args[0][1]))
             self.assertTrue(self.client(teacher=True).get(PATH).json['items'][0]['needs_person'])
 
     def test_kakao_failed_callback_is_not_marked_delivered(self):
