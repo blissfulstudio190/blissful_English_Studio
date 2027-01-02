@@ -11,7 +11,7 @@ function gardenGoal(n,dry){
  if(n<15)return ['Until it grows','leaves',5,15];
  if(n<35)return ['Until it buds','bud',15,35];
  // Opening and full bloom both belong to the blooming milestone.
- if(n<formAt)return ['Until it blooms','blossom',35,formAt];
+ if(n<formAt)return ['Until it blossoms','blossom',35,formAt];
  if(!dry&&n<fruitAt)return ['Until it fruits','fruit',formAt,fruitAt];
  if(n<ripeAt)return ['Until it seeds','seed',dry?formAt:fruitAt,ripeAt];
  return ['Until a seed is buried','buried',ripeAt,100];
@@ -170,7 +170,7 @@ function whenPainted(svg){
 // What is still to fill is a flat grey shape, never a paler painting. An SVG filter
 // is used because some browsers ignore CSS filters inside an SVG.
 function unfilledMarker(art,id){
- return `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0"/></filter><g class="garden-leaf-wash"><g filter="url(#${id})">${art}</g></g>`;
+ return `<filter id="${id}" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .76 0 0 0 0 .76 0 0 0 0 .76 0 0 0 1 0"/></filter><g class="garden-leaf-wash"><g filter="url(#${id})">${art}</g></g>`;
 }
 function gardenMeter({leaves,target,marker,plant},live=false){
  const row=leaves.map((fill,i)=>{
@@ -870,3 +870,4 @@ function gardenPlant(stage,n=0,cycle=0,identity='',scope='',wilt=0,order,current
 return Object.freeze({speciesCount:species.length, growth:gardenGrowth, gain:gardenGain, plant:gardenPlant, repot, recover, potSheet:`/static/garden/greenhouse-pot-designs.webp?v=${artVersion}`, variety:gardenVariety, meter:gardenMeter, wateringCan, late:paintingsLate, ready:paintingsReady, common:['growth','leaves'].map(sheet=>`/static/garden/${sheet}.webp?v=${artVersion}`).join(' '),
  seed:plant=>`<svg viewBox="0 0 30 30" aria-hidden="true">${tile('kernels',plant.index,0,0,30)}</svg>`});
 })();
+

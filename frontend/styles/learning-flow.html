@@ -59,9 +59,6 @@
  .story-card[data-kind=week] .garden-scene{width:100%;flex:1 1 auto;min-height:0}
 
  /* What the plant needs most today: the same button, larger. The other two and the looks share the rows below. */
- .garden-tools:has([data-next]){grid-template-columns:repeat(6,minmax(0,1fr))}
- .garden-tools:has([data-next])>*{grid-column:span 2}
- .garden-tools>[data-garden-care][data-next]{grid-column:1/-1;order:-1}
  .neighbor-surface button.garden-tool[data-next]{justify-content:flex-start;gap:14px;min-height:68px;padding:10px 16px;border-color:#9dc0a6;background:#eef6ec;font-size:18px;text-align:left}
  .garden-tool[data-next]>svg{width:34px;height:34px}.garden-tool[data-next]>.garden-tool-name{white-space:normal}
  .garden-tool-name>small.garden-next-why{margin-top:4px;font-size:14px!important;line-height:1.35}
@@ -79,18 +76,12 @@
  .flow-hello-choice>small{font-size:12.5px;color:#51655b}
  .garden-water-popup .flow-hello-row>button.link{width:auto;min-height:44px;margin:0;padding:0 10px}
 
- /* Garden first, then the way to the flower and today's care. 꾸미기 opens the pot, the place and the background. */
- .garden-tools:not(:has([data-next])){grid-template-columns:repeat(2,minmax(0,1fr))}
- .garden-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:-2px 0 8px}.garden-looks[hidden]{display:none}
- .garden-growth{margin-top:10px}
+ /* Garden first, then the current painted milestone; the compact control opens one category. */
+ .garden-looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.garden-looks[hidden]{display:none}
+ @media(min-width:720px){.garden-looks{grid-template-columns:repeat(6,minmax(0,1fr))}}
+ @media(max-width:1039.98px){.garden-looks [data-garden-look=shelf]{display:none}}
+ @media(min-width:601px){.garden-mine .garden-scene,.garden-mine .has-line>.garden-scene{aspect-ratio:8/5;background-size:100% 100%,cover}.garden-mine .garden-scene-pot{width:20%}.garden-mine .garden-scene-pot.growing{width:32%}}
  @media(max-width:600px){.garden-mine .has-line>.garden-scene,.garden-mine.has-line>.garden-scene{aspect-ratio:11/9;background-size:100% 94%,cover}.garden-mine .has-line>.garden-scene>.garden-scene-pot{bottom:8.4%}.garden-mine .has-line>.garden-scene>.garden-scene-pot.growing{bottom:5.6%}}
- @media(min-width:761px){
-  /* On a computer the garden stands beside its care, so both are in view. */
-  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine):not([hidden]){display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:repeat(6,auto) 1fr auto;column-gap:20px}
-  :where(#favbreadBoard *,.treedays-own):has(>.garden-mine)>*{grid-column:2}.garden-mine.garden-mine{grid-area:1/1/8/2;align-self:start}.garden-mine~.profile-shelf{grid-area:8/1/9/3}
-  .garden-mine~.garden-growth{margin-top:0}
- }
- .neighbor-surface button.garden-tool[aria-expanded=true]{background:#eef6ec}
 
  /* Writing: the title, words to try, the paper, one row of tools, and publishing always in reach. */
  main.wrap #studentJournalPage>.diary-title-field{margin:6px 0!important;overflow-wrap:anywhere}
@@ -129,3 +120,4 @@
  /* An opened post: its practice buttons stay at the foot of the window while the words scroll. */
  @media(min-height:501px){#dailyPostPopup .source-study-tools:has(>.source-study-player:not(:empty)){position:sticky;bottom:0;z-index:3;max-height:50dvh;overflow:auto;background:#fff}}
 </style>
+

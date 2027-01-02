@@ -533,96 +533,45 @@ window.studioFriends=(()=>{
   tabNews('messages',unread);tabNews('followers',asked.length);
   setCount(countNews(people))
  }
- // My own Greenhouse, drawn and watered by the same card as everyone else's. How far it is to the flower stands
- // above it. What cares for the plant and what decorates it stand under it (owner request, December 31, 2026).
- const review=()=>{
-  // Review Path is drawn after My Learning's own data arrives, so wait for it, then bring it to the top.
-  view('myLessons',false,{learningTab:'journey'});
-  const path=document.getElementById('reviewPathOverview'),who=qaIdentity(),until=Date.now()+8000;if(!path)return;
-  const timer=setInterval(()=>{
-   if(currentStudioView!=='myLessons'||who!==qaIdentity()||Date.now()>until)return clearInterval(timer);
-   if(!path.childElementCount||!path.getClientRects().length)return;
-   clearInterval(timer);path.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})
-  },100)
- };
- const cares=[
-  ['sun','햇빛받기','Journal','M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3 7 7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7',()=>view('studentJournalPage',false,{journalPane:'new'})],
-  ['water','물주기','Review','M12 3.5c3.5 4.2 5.5 7.2 5.5 10.2a5.5 5.5 0 0 1-11 0c0-3 2-6 5.5-10.2z',review],
-  ['food','흙갈아주기','Reading','M12 3v10M9 3h6M8.5 13h7v3.5L12 20l-3.5-3.5zM3 21h18',()=>view('teacherReaderPage')]
- ];
- const looks=[['pot','화분','M6 9h12l-1.5 11.5h-9zM5 6h14v3H5z'],['room','공간','M4 20V10l8-6 8 6v10zM4 13h16M12 4v16'],['sky','배경','M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 11a3.5 3.5 0 0 0 1 7z']];
+ // The owner card keeps the existing growth artwork and the existing saved look.
+ const looks=[['pot','화분'],['room','공간'],['sky','배경'],['bench','바닥'],['shelf','선반'],['lamp','전등']];
+ const growthKorean={sprout:'새싹이 나기까지',leaves:'잎이 자라기까지',bud:'꽃봉오리가 맺히기까지',blossom:'꽃이 피기까지',fruit:'열매가 맺히기까지',seed:'씨앗이 맺히기까지',buried:'씨앗을 심기까지'};
  let growth;
- // The choices go back to My Learning when my garden leaves the screen.
  function releaseLooks(){if(typeof gardenDecorate!=='undefined')gardenDecorate.release()}
  function ownGarden(d,home,alive,done){
   releaseLooks();home.code=d.code;home.state='self';
-  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),tools=make('div','garden-tools'),dress=make('div','garden-looks'),items={};
-  let card=feed.card(home,alive,done);card.classList.add('garden-mine');
+  const said=make('p','tiny'),identity=qaIdentity(),live=()=>identity===qaIdentity()&&alive(),choices=make('div','garden-tool-choices'),dress=make('div','garden-looks'),items={};
+  const card=feed.card(home,alive,done);card.classList.add('garden-mine');
   said.setAttribute('role','status');feed.scopeMenu(card.querySelector('.garden-post-head'),d,said,live);
-  tools.setAttribute('role','group');tools.setAttribute('aria-label','내 정원 돌보기와 꾸미기');
-  const tool=(name,path,run,host=tools)=>{
-   const item=button('','garden-tool',run),words=make('span','garden-tool-name',name);
-   item.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>';item.append(words);host.append(item);return item
-  };
-  for(const [key,name,study,path,run] of cares){
-   const item=tool(name,path,run),small=make('small','',study);small.lang='en';item.lastChild.append(small);item.dataset.gardenCare=key;item.setAttribute('aria-label',name+' · '+study)
-  }
+  let current='';
   const show=part=>{
-   for(const [key,item] of Object.entries(items))item.setAttribute('aria-expanded',String(key===part));
+   current=part;
+   for(const [key,item] of Object.entries(items))item.setAttribute('aria-pressed',String(key===part));
    if(!part){releaseLooks();return}
-   gardenDecorate.place(choices,part,look=>{
-    // The chosen background or pot shows on this card at once.
-    home.look=look;const fresh=feed.scene(home),scene=card.querySelector('.garden-scene');
-    scene.dataset.room=fresh.dataset.room;scene.dataset.sky=fresh.dataset.sky;scene.style.setProperty('--sky',fresh.style.getPropertyValue('--sky'));
-    scene.replaceChildren(...fresh.childNodes)
-   })
+   gardenDecorate.place(choices,part,look=>{if(live()){home.look=look;card.refreshGardenLook()}});
   };
-  for(const [part,name,path] of looks){
-   items[part]=tool(name,path,()=>show(items[part].getAttribute('aria-expanded')==='true'?'':part),dress);items[part].dataset.gardenLook=part;items[part].setAttribute('aria-expanded','false')
+  for(const [part,name] of looks){
+   const item=button(name,'garden-tool',()=>show(part));item.dataset.gardenLook=part;item.setAttribute('aria-pressed','false');items[part]=item;dress.append(item);
   }
-  // One button holds the pot, the place and the background.
   dress.hidden=true;dress.id='gardenLooks';dress.setAttribute('role','group');dress.setAttribute('aria-label','꾸미기');
-  const open=tool('꾸미기','M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3M5 4v4M3 6h4M19 15v4M17 17h4',()=>{
-   dress.hidden=!dress.hidden;open.setAttribute('aria-expanded',String(!dress.hidden));if(dress.hidden)show('')
+  const open=button('','garden-dress-button',()=>{
+   dress.hidden=!dress.hidden;open.setAttribute('aria-expanded',String(!dress.hidden));
+   if(dress.hidden)show('');else show(current||'pot');
   });
+  open.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.9 3.5 11.8 8l4.5 1.9-4.5 1.9-1.9 4.5L8 11.8 3.5 9.9 8 8zM18.5 13.5l1.1 2.9 2.9 1.1-2.9 1.1-1.1 2.9-1.1-2.9-2.9-1.1 2.9-1.1zM18 2v5M15.5 4.5h5"/></svg><span>꾸미기</span>';
   open.dataset.gardenDress='';open.setAttribute('aria-expanded','false');open.setAttribute('aria-controls',dress.id);
+  card.querySelector('.garden-post-actions').append(open);
   growth=make('div','garden-growth');growth.hidden=true;const mine=growth;
-  // The member's own data: today's care and the way to the flower.
   void refreshGarden().then(()=>{if(live()&&mine===growth&&mounted&&strip?.dataset.owner===identity)paintGrowth()});
-  return [card,growth,said,tools,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
+  return [card,growth,said,dress,choices,...(StudioFlow.weekOpen()?[StudioFlow.weekButton()]:[]),shelf(home)]
  }
- // Five stages to the flower. A learning day grows a plant by two and a half of its hundred steps.
+ // A single current milestone, using the same actual five painted markers as My Learning.
  function paintGrowth(){
   if(!growth?.isConnected||!mounted||!Number.isFinite(mounted.growth_points))return;
   const d=mounted,g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,qaIdentity(),d.variety_order);
-  const marks=[['씨앗',0],['새싹',5],['잎',15],['꽃봉오리',35],['꽃',43]],at=marks.findLastIndex(([,from])=>g.n>=from),next=marks[at+1];
-  const part=(at+(next?(g.n-marks[at][1])/(next[1]-marks[at][1]):0))/(marks.length-1),days=Math.ceil((43-g.n)/2.5);
-  const head=make('div','garden-growth-head'),bar=make('div','garden-growth-bar'),fill=make('i'),row=make('ol','garden-growth-marks');
-  head.append(make('strong','',g.bloomed?(g.target==='blossom'?'꽃이 피었어요':'꽃이 지고 '+(g.target==='fruit'?'열매를 맺고 있어요':g.target==='seed'?'씨앗을 맺고 있어요':'새 씨앗을 심을 때예요')):'꽃 필 때까지'),make('span','',g.bloomed?'':'돌보는 날 약 '+days+'일'));
-  fill.style.width=Math.round(part*100)+'%';bar.append(fill);bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','꽃 필 때까지');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');bar.setAttribute('aria-valuenow',Math.round(part*100));
-  for(const [i,[name]] of marks.entries()){const mark=make('li','',name);if(i<=at)mark.dataset.reached='';if(i===at)mark.setAttribute('aria-current','step');row.append(mark)}
-  // How often it was watered, and whether today's water is still to come.
-  const drops=make('div','garden-growth-water');
-  drops.append(received({...d,mine:true},'garden-growth-drops')||make('span','','받은 물 0'),make('span','',d.watered?'오늘 물을 줬어요':'오늘은 아직 물을 안 줬어요'));
-  const count=drops.querySelector('button');if(count)count.append('번 받았어요');
-  growth.replaceChildren(head,bar,row,drops);growth.hidden=false;
-  for(const item of document.querySelectorAll('[data-garden-care]')){
-   const done=!!d.gifts?.[item.dataset.gardenCare],name=item.getAttribute('aria-label').replace(' · 오늘 했어요','');
-   item.toggleAttribute('data-done',done);item.setAttribute('aria-label',name+(done?' · 오늘 했어요':''))
-  }
-  suggestCare(d)
- }
- // One of the three stands out: what the plant has gone without the longest. It is the same button, only larger.
- const reasons={sun:'영어로 한 줄만 써도 햇빛을 받아요',water:'표현 하나만 복습해도 물을 마셔요',food:'짧은 글 하나면 흙이 부드러워져요'};
- function suggestCare(d){
-  for(const tools of document.querySelectorAll('.garden-tools')){
-   tools.querySelector('.garden-next-why')?.remove();tools.querySelector('.garden-all-done')?.remove();
-   for(const item of tools.querySelectorAll('[data-garden-care]')){
-    const on=item.dataset.gardenCare===d.next_gift;item.toggleAttribute('data-next',on);
-    if(on)item.lastChild.append(make('small','garden-next-why',reasons[d.next_gift]))
-   }
-   if(d.next_gift===null)tools.prepend(make('p','garden-all-done','오늘 돌보기를 모두 했어요. 내일 또 만나요.'))
-  }
+  const head=make('div','garden-growth-head'),english=make('strong','',g.goal),korean=make('span','',growthKorean[g.target]||'');
+  english.lang='en';korean.lang='ko';head.append(english,korean);
+  growth.replaceChildren(head,gardenLeaves(g));growth.hidden=false;
  }
  function paintMine(d,home){
   myCard=home;const parts=ownGarden(d,home,onPane,()=>paintPane());
@@ -773,9 +722,11 @@ window.studioFriends=(()=>{
    const talk=typeof item.comments==='number'?comments(item,item.code,()=>shownHere()&&box.isConnected):null;
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&shownHere()&&box.isConnected};
    const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
+   box.refreshGardenLook=()=>{const fresh=scene(item);picture.replaceWith(fresh);picture=fresh;perch()};
    function paint(){
+    const decorate=actions.querySelector('[data-garden-dress]');
     const count=received(item,'garden-post-count',null,!item.can_water);
-    actions.replaceChildren(count,talk?.toggle||'',writing?'':journalLink(item));
+    actions.replaceChildren(count,talk?.toggle||'',writing?'':journalLink(item),decorate||'');
     box.ondblclick=null;
     head.replaceChildren(name);
     if(!item.can_water)return;
@@ -792,7 +743,7 @@ window.studioFriends=(()=>{
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
     if(item.mine){
-     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item));
+     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item),decorate||'');
      if(shownHere===onFeed){mineHead=head;if(box.isConnected)placeScope()}
      box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
     }
@@ -1135,3 +1086,4 @@ window.studioFriends=(()=>{
  }
  return {open,explore,openPage:loadPage,openPane:loadPane,openTab,openProfile,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();
+

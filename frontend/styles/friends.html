@@ -220,7 +220,7 @@
  .neighbor-tabs .neighbor-count{position:absolute;top:-6px;right:-2px}
  #favbreadBoard [role=tabpanel][hidden]{display:none}
  /* The name and the drops already stand at the top of my own page. */
- #favbreadBoard .garden-post-count{display:none}
+ #favbreadBoard .garden-post-count:not(.garden-mine .garden-post-count){display:none}
  #favbreadBoard .talk-row>.neighbor-count{justify-self:end;width:auto;min-width:20px}
  @media(min-width:601px){
   #favbreadBoard .garden-scene{aspect-ratio:2/1}
@@ -235,27 +235,25 @@
   #favbreadBoard#favbreadBoard .neighbor-tabs{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
   #favbreadBoard .neighbor-tabs [data-favbread-tab=messages],#favbreadBoard[data-talks] .neighbor-tabs{display:none!important}
  }
- .garden-tool-name>small{display:block;margin:0;font-size:12px!important;line-height:1.1;color:#51655b}
- .garden-tool[data-garden-care=sun]>svg{color:#b26a00}.garden-tool[data-garden-care=water]>svg{color:#1d6fa8}.garden-tool[data-garden-care=food]>svg{color:#7a5135}
- .garden-tool[data-done]::after{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#3f7a5f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5'%3E%3Cpath d='m6 12 4 4 8-8'/%3E%3C/svg%3E") center/11px no-repeat}
- /* 내 정원: the way to the flower, the plant, then what cares for it and what decorates it. */
- .garden-growth{margin:0 0 10px;padding:0 2px}.garden-growth[hidden]{display:none}
- .garden-growth-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:16px;line-height:1.3;color:#1f3a30}
- .garden-growth-head>span{font-size:14px;color:#51655b}
+ /* Treedays keeps the growth caption and current botanical milestone together. */
+ .garden-growth{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;margin:8px 0;padding:0 8px;color:#26352f}
+ .garden-growth[hidden]{display:none}
+ .garden-growth-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:3px 8px}
+ .garden-growth-head>strong{font-family:var(--studio-display-font);font-size:16px;font-weight:400}
+ .garden-growth-head>span{font-size:14px;color:#647269}
+ .garden-growth .garden-leaves{width:242px;max-width:100%;margin:0}
+ .garden-growth .garden-leaf-wash{opacity:.85}
+ .garden-growth .garden-leaves>svg{filter:saturate(.89) contrast(.94) brightness(1.03)}
  .garden-growth-bar{height:8px;border-radius:4px;background:#dfe8dd;overflow:hidden}
  .garden-growth-bar>i{display:block;height:100%;min-width:8px;border-radius:4px;background:#3f7a5f}
- .garden-growth-water{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 12px;font-size:14px;color:#3f5a4c}
- .neighbor-surface .garden-growth-water>button{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding:0;border:0;background:none;color:inherit;font-size:14px}
- .garden-growth-water svg{width:18px;height:18px;color:#1f6fa8}
- .garden-growth-marks{display:flex;justify-content:space-between;margin:4px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.3;color:#5b6a61}
- .garden-growth-marks>li{margin:0;padding:0;flex:1 1 0;text-align:center}.garden-growth-marks>li:first-child{flex:.5 1 0;text-align:left}.garden-growth-marks>li:last-child{flex:.5 1 0;text-align:right}
- .garden-growth-marks>[aria-current]{font-weight:700;color:#1f3a30}
- .garden-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0}
- .neighbor-surface button.garden-tool{position:relative;display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-height:46px;padding:4px 6px;border:1px solid #d3dfd2;border-radius:12px;background:#fff;color:#234939;font-size:15px;line-height:1.15;text-align:left}
- .garden-tool>svg{flex:none;width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
- .garden-tool-name{white-space:nowrap}
- @media(max-width:359px){.neighbor-surface button.garden-tool.garden-tool{flex-direction:column;gap:2px;padding:5px 2px;font-size:13px!important;text-align:center}.garden-tool>svg{width:20px;height:20px}}
- .neighbor-surface button.garden-tool[aria-expanded=true]{background:#e3f0e5;border-color:#8fb79c}
+ .neighbor-surface button.garden-tool{min-width:0;width:100%;min-height:44px;padding:4px 6px;border:1px solid #d3dfd2;border-radius:12px;background:#fff;color:#234939;font-size:15px;line-height:1.15}
+ .neighbor-surface button.garden-tool[aria-pressed=true]{background:#eee6f6;border-color:#b8a4ce;color:#584174}
+ .neighbor-surface button.garden-dress-button{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin:0 0 0 auto;flex:none;min-width:44px;min-height:44px;padding:4px 10px;border:1px solid #b8a4ce;border-radius:10px;background:#f2ebf8;color:#584174;font-size:14px}
+ .neighbor-surface button.garden-dress-button[aria-expanded=true]{background:#e2d6f1}
+ .garden-dress-button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+ .garden-choice-empty{display:grid;place-items:center;color:#647269;font-size:16px}
+ .garden-panel [data-group][hidden]{display:none!important}
+ @media(max-width:1039.98px){.garden-tool-choices>.garden-panel[data-only=shelf]{display:none}}
  .garden-panel[data-only] :is(.garden-panel-pair,.garden-panel-twos){display:block;margin:0}
  .garden-panel[data-only=pot] [data-group]:not([data-group=pot]),.garden-panel[data-only=room] [data-group]:not([data-group=room]),.garden-panel[data-only=sky] [data-group]:not([data-group=sky]){display:none}
  .garden-panel[data-only] .garden-choice-row{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}
@@ -287,14 +285,20 @@
  .garden-scene[data-room=walnut]{--scene:url(/static/garden/greenhouse-room-walnut-wide.webp?v=1)}
  .garden-scene[data-room=oak]{--scene:url(/static/garden/greenhouse-room-oak-wide.webp?v=1)}
  .garden-scene[data-sky=night]{background:linear-gradient(rgb(26 30 48/.42),rgb(26 30 48/.42)),var(--scene) center/100% 100% no-repeat,var(--sky) center/cover no-repeat #1f3868}
- .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:url(/static/garden/greenhouse-lamp.webp?v=1) center/100% 100% no-repeat}
+ .garden-scene-lamp{position:absolute;right:4%;top:-30%;width:15%;aspect-ratio:240/840;background:var(--garden-lamp,url(/static/garden/greenhouse-lamp.webp?v=1)) center/100% 100% no-repeat}
+ .garden-scene-shelf{display:none;position:absolute;left:1%;bottom:48.5%;width:31%;aspect-ratio:7;background:var(--garden-shelf) center/100% no-repeat;pointer-events:none}
+ .garden-scene-shelf.right{left:auto;right:1%}
+ @media(min-width:1040px){.garden-scene-shelf{display:block}}
  .garden-scene-pot{position:absolute;left:var(--x);bottom:9%;width:27%;transform:translateX(-50%)}
- .garden-scene-pot>svg{display:block;width:100%;height:auto;overflow:visible}
+ .garden-scene-pot>svg{display:block;width:100%;height:auto;overflow:visible;filter:saturate(.89) contrast(.94) brightness(1.03)}
  .garden-scene-pot.growing{width:44%;bottom:6%;z-index:1}
  .garden-scene-pot[data-place="0"]{--x:50%}.garden-scene-pot[data-place="1"]{--x:27%}.garden-scene-pot[data-place="2"]{--x:73%}
  .garden-scene-pot[data-place="3"]{--x:10%}.garden-scene-pot[data-place="4"]{--x:90%}
  .garden-post-actions{display:flex;align-items:center;gap:4px;min-height:var(--studio-ui-control);padding:2px 12px 2px 4px}
  .garden-post-actions:not(:has(*)){display:none}
+ .garden-mine .garden-post-actions{gap:4px;padding:2px 8px}
+ .garden-mine .garden-post-actions>button{flex-shrink:0}
+ @media(max-width:360px){.neighbor-surface button.garden-dress-button{padding-inline:6px;font-size:13px}}
  .garden-post-count{color:#40574a;font-size:14px}
  .garden-post-count:first-child{padding-left:8px}
  .neighbor-surface .garden-post-water{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--studio-ui-control);padding:0;border-color:transparent;background:none;color:#1e5f9b}
@@ -403,3 +407,4 @@
  .shared-note .shared-note-before{color:#7a5148;text-decoration:line-through;text-decoration-color:#c9958a}
  .shared-note .shared-note-after{font-weight:600;color:#294b41}
 </style>
+
