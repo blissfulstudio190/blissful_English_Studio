@@ -198,6 +198,7 @@ function studioSampleCommunity(state){
    case 'discoverability':discoverable=!!d.enabled;return {discoverable};
   }
   const p=people.find(item=>item.code===code);
+  if(action==='plant_history')return {drops:0,waterers:{people:[],more:false},encouragements:{items:[],count:0,more:false}};
   if(action==='waterers')return {people:mine.watered?[{name:name(),mine:true,times:1,day:today}]:[]};
   if(action==='likers'){
    const post=favbread.find(item=>item.post_key===d.post);if(!post)return unavailable();

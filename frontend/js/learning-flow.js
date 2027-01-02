@@ -120,8 +120,39 @@ window.StudioFlow=(()=>{
    list.append(...d.journals.map(j=>{
     const row=button('','flow-pick flow-entry',()=>{dialog.close();view('studentJournalPage',false,{journalPane:'entry:'+j.entry_id})}),line=make('span','',j.title||j.line);
     line.lang=hangul.test(line.textContent)?'ko':'en';row.append(make('small','',dayName(j.day)),line);return row
-   }));body.append(list)
+   }));body.append(list);
+   void plantHistory(cycle,body,alive)
   }catch(error){if(alive())setStudioNotice(wait,error.message,'error')}
+ }
+ async function plantHistory(cycle,host,alive){
+  const history=make('section','flow-plant-history'),status=make('p','tiny');
+  status.setAttribute('role','status');history.append(status);host.append(history);
+  const read=(offset=0,water_offset=0)=>studioJsonRequest('friends',{action:'plant_history',cycle,offset,water_offset},undefined,{noStore:true});
+  try{
+   const data=await read();if(!alive()||!history.isConnected)return;
+   const section=(title)=>{const box=make('details','flow-plant-record garden-encouragements'),summary=make('summary','',title),rows=make('div','flow-plant-record-rows');box.append(summary,rows);history.append(box);return rows};
+   const water=section('받은 물 '+data.drops),talk=section('받은 응원 '+data.encouragements.count);
+   let waterOffset=0,talkOffset=0;
+   function waters(page){
+    if(!waterOffset&&!page.people.length)water.append(make('p','tiny','받은 물이 없어요.'));
+    for(const p of page.people){const row=make('div','garden-encouragement-entry'),name=make('div','',p.name+' · '+p.times+'회 · '+dayName(p.day));row.append(name);water.append(row)}
+    waterOffset+=200;
+    if(page.more)more(water,async()=>{const next=await read(0,waterOffset);if(alive()&&history.isConnected)waters(next.waterers)})
+   }
+   function talks(page){
+    if(!talkOffset&&!page.items.length)talk.append(make('p','tiny','받은 응원이 없어요.'));
+    for(const item of page.items){const row=make('div','flow-plant-encouragement garden-encouragement-entry'),message=make('div');message.append(make('strong','',item.name),make('p','',item.text));row.append(message);talk.append(row)}
+    talkOffset+=5;
+    if(page.more)more(talk,async()=>{const next=await read(talkOffset);if(alive()&&history.isConnected)talks(next.encouragements)})
+   }
+   function more(rows,fetch){
+    const b=button('더 보기','secondary',async()=>{
+     b.disabled=true;
+     try{await fetch();if(alive())b.remove()}catch(error){if(alive()){b.disabled=false;setStudioNotice(status,error.message,'error')}}
+    });rows.append(b)
+   }
+   waters(data.waterers);talks(data.encouragements)
+  }catch(error){if(alive())setStudioNotice(status,error.message,'error')}
  }
  // The week, on Sunday and the Monday after it.
  const weekOpen=()=>{const day=new Date(seoulDayKey()+'T00:00:00Z').getUTCDay();return member()&&(day===0||day===1)};

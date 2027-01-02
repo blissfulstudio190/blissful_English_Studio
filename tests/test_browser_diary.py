@@ -10117,7 +10117,7 @@ class BrowserDiary(unittest.TestCase):
         with self.studio_server() as (studio,origin),sync_playwright() as p,p.chromium.launch() as browser:
             with studio.db() as c:
                 c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version,english_first_name,english_last_name) VALUES(?,?,?,?,?,?,?,?,?,?)',('me','me','me@example.invalid','','x',time.time(),1,studio.POLICY_VERSION,'Mina','Kim'))
-                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',[('me','2026-12-01','read',format(i,'064x'),time.time()) for i in range(255)])
+                c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',[('me','2024-12-01','read',format(i,'064x'),time.time()) for i in range(255)])
                 c.executemany("INSERT INTO garden_water VALUES('me',?,'other')",[('2025-%02d-%02d'%(m,d),) for m in range(1,6) for d in range(1,26)])
             page=browser.new_page(service_workers='block',viewport=dict(width=390,height=844));client=studio.app.test_client();errors=[]
             page.on('pageerror',lambda e:errors.append(str(e)))
@@ -10602,7 +10602,7 @@ class BrowserDiary(unittest.TestCase):
                               (key,format(people.index((key,name))+1,'016x'),'friends' if key=='me' else 'public'))
                     n=0 if key=='me' else [57,22,66,40,86,12,48,75][int(key[6:])%8]
                     c.executemany('INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,?,?,?,?)',
-                                  [(key,day,'read',format(i,'064x'),time.time()) for i in range(n+({3:300,1:100,6:900}.get(int(key[6:])%8,0) if key!='me' else 200))])
+                                  [(key,'2025-12-20' if key=='me' else day,'read',format(i,'064x'),time.time()) for i in range(n+({3:300,1:100,6:900}.get(int(key[6:])%8,0) if key!='me' else 200))])
                 for key,_ in people:studio.studio_save(c,'teacher_level_history',key,{'level':'C2'})
                 import json
                 for key,look in (('grower0',dict(sky='sunset-5')),('grower1',dict(sky='rainbow-1')),('grower2',dict(sky='day-4')),('grower6',dict(sky='dawn-2'))):

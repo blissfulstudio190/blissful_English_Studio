@@ -7,6 +7,40 @@ import test_browser_diary
 
 
 class FavbreadReadingFeed(unittest.TestCase):
+    def test_finished_plant_keeps_old_water_and_encouragements(self):
+        from studio_garden_comments import save_encouragement
+        from studio_garden_water_history import record_water
+        with test_browser_diary.BrowserDiary().linked_learning('2026-12-20') as (studio,open_,shot,back):
+            with studio.db() as c:
+                # The previous flower received a legacy date-only receipt, before the current seed.
+                c.execute("INSERT INTO garden_water VALUES('writer',?,'reader')",(back(50),))
+                self.assertIsNone(save_encouragement(c,'writer','reader',back(50),{'text':'Old flower support'}))
+                self.assertTrue(record_water(c,'writer','2026-12-20','reader'))
+                self.assertIsNone(save_encouragement(c,'writer','reader','2026-12-20',{'text':'New seed support'}))
+            page=open_('writer')
+            for surface,selector in [('favbread','#favbreadBoard'),('treedays','.treedays-own')]:
+                page.evaluate('studioFriends.openProfile()' if surface=='favbread' else 'studioFriends.explore()')
+                own=page.locator(selector)
+                expect(own.locator('.garden-post-count')).to_have_text('1')
+                expect(own.locator('.garden-encouragement-entry')).to_contain_text('New seed support')
+                expect(own.locator('.garden-encouragements')).not_to_contain_text('Old flower support')
+                own.locator('.garden-scene-pot[role=button]').first.click()
+                dialog=page.get_by_role('dialog',name='이 꽃을 키우며 쓴 일기')
+                expect(dialog.locator('.flow-entry')).to_have_count(2)
+                waters=dialog.locator('.flow-plant-record').filter(has_text='받은 물 1')
+                talks=dialog.locator('.flow-plant-record').filter(has_text='받은 응원 1')
+                waters.locator('summary').click()
+                talks.locator('summary').click()
+                expect(waters).to_contain_text('1회')
+                expect(talks).to_contain_text('Old flower support')
+                expect(talks).not_to_contain_text('New seed support')
+                for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                    page.set_viewport_size(dict(width=width,height=height))
+                    self.assertTrue(dialog.locator('.flow-plant-history').evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
+                shot(page,'plant-archive-'+surface)
+                dialog.get_by_role('button',name='닫기',exact=True).click()
+            self.assertEqual(page.errors,[])
+
     def test_reading_feed_gallery_and_original(self):
         with test_browser_diary.BrowserDiary().studio_server() as (studio, origin), sync_playwright() as pw:
             with studio.db() as c:
