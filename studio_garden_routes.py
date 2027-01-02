@@ -13,7 +13,7 @@ from studio_garden_writing import own_sky
 from studio_garden_messages import manage_water_messages, message_order, water_messages
 from studio_friend_directory import profile
 from studio_daily_question import party
-from studio_garden_comments import comment_count
+from studio_garden_comments import comment_count, encouragement_count
 from studio_http import private_json
 from studio_items import StudioActionError
 from studio_request_context import body, error, review_request
@@ -158,6 +158,7 @@ def register_routes(app):
             progress['look']=garden_look(c,owner)
             progress['writing_sky']=own_sky(c,owner,day)
             mine=profile(c,owner)
-            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),party=party(c,owner,day))
+            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),encouragements=encouragement_count(c,owner,owner),party=party(c,owner,day))
             c.commit()
             return private_json(awarded=awarded,gain=garden_gain(c,owner,before,food=awarded),**progress)
+

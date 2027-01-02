@@ -11,7 +11,7 @@ from studio_friend_directory import PRIVATE_ACCOUNT, SCOPES, directory, member_n
 from studio_friend_messages import can_message, change, messages, set_account
 from studio_friend_rules import accept_waiting, account_schema, asks_first, follow_schema, follow_state, news_count, unread_count, permitted, person_view, standing
 from studio_garden_care import water_schema
-from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment
+from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment, encouragement_page, save_encouragement
 from studio_garden_feed import feed, garden_visit, taggable, waterer_list
 from studio_garden_messages import message_schema
 from studio_garden_writing import open_writing, writing_schema
@@ -81,10 +81,10 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send','react'):
+    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','encourage','encouragements','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send','react'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
-    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','uncomment','reports','decide','likers')):
+    if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','encouragements','uncomment','reports','decide','likers')):
         return context.error('로그인 후 이용해 주세요.',403)
     if action == 'list':
         return directory(c, me)
@@ -144,9 +144,17 @@ def handle(c, me, data, today):
     pair, state = standing(c, me, other)
     if state == 'unavailable':
         return context.error('찾을 수 없어요.',404)
-    if action in ('visit','water','read','line','comments','comment','uncomment','like','pin','tag','report'):
+    if action in ('visit','water','encourage','encouragements','read','line','comments','comment','uncomment','like','pin','tag','report'):
         if not permitted(target['audience'],me,other,state):
             return context.error('이 정원은 볼 수 없어요.',403)
+        if action in ('encourage','encouragements'):
+            offset = data.get('offset', 0)
+            if type(offset) is not int or not 0 <= offset <= 100000:
+                return context.error('요청을 확인해 주세요.')
+            if action == 'encourage':
+                failure = save_encouragement(c, other, me, today, data)
+                if failure: return failure
+            return private_json(**encouragement_page(c, other, me, member_names(c), teacher, offset))
         if action in ('read','line'):
             return open_writing(c, me, other, today, action, data)
         if action not in ('visit','water'):
@@ -188,9 +196,10 @@ def register_routes(app):
         today = context.now().date().isoformat()
         with context.db() as c:
             # Browsing only reads, so visitors never hold the write lock.
-            c.execute('BEGIN' if data.get('action') == 'feed' else 'BEGIN IMMEDIATE')
+            c.execute('BEGIN' if data.get('action') in ('feed','encouragements','waterers') else 'BEGIN IMMEDIATE')
             me = context.learning_member_id(c)
             result = handle(c,me,data,today)
             if not isinstance(result,tuple):
                 c.commit()
             return result
+

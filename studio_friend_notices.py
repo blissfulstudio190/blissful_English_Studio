@@ -36,8 +36,14 @@ def notice_rows(c, me, reads):
     for row in waters:
         givers = [names.get(owner, 'Member') for owner, _, _ in waterers(c, me, row['day']) if owner not in (me, '~question')]
         if givers:
-            add(f"garden_water:{row['day']}:{len(givers)}", '내 정원에 물을 줬어요',
-                ', '.join(givers[:3]) + (f' 외 {len(givers) - 3}명' if len(givers) > 3 else ''), row['created'], 'waterers')
+            encouraged = c.execute('''SELECT 1 FROM garden_water_encouragements e
+                JOIN garden_comments gc ON gc.id=e.comment WHERE e.garden=? AND e.day=?
+                AND NOT EXISTS(SELECT 1 FROM friend_pairs b WHERE b.state='blocked'
+                  AND b.a=MIN(e.author,e.garden) AND b.b=MAX(e.author,e.garden)) LIMIT 1''',
+                (me,row['day'])).fetchone()
+            garden_code=c.execute('SELECT code FROM friend_profiles WHERE owner=?',(me,)).fetchone()
+            add(f"garden_water:{row['day']}:{len(givers)}", '내 정원에 물과 응원을 줬어요' if encouraged else '내 정원에 물을 줬어요',
+                ', '.join(givers[:3]) + (f' 외 {len(givers) - 3}명' if len(givers) > 3 else ''), row['created'], 'greenhouse' if garden_code else 'waterers', garden_code[0] if garden_code else '')
     for row in comments:
         target = c.execute('SELECT * FROM friend_profiles WHERE owner=?', (row['garden'],)).fetchone()
         mine = row['garden'] == me
@@ -46,3 +52,4 @@ def notice_rows(c, me, reads):
         add('garden_comment:' + row['id'], '댓글에서 나를 태그했어요' if row['tagged'] else '내 정원에 새 댓글' if mine else '정원 댓글에 답글',
             names.get(row['author'], 'Member') + ' · ' + row['text'][:80], row['created'], 'greenhouse', target['code'])
     return rows
+
