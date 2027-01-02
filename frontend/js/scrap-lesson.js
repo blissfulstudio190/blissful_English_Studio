@@ -153,7 +153,17 @@ async function studyWholePost(postId,control,page=null){
  try{
   await api('studio/action',{action:'daily_scrap_add',post_id:postId});
   if(student?.id!==owner)return;
-  const post=dailyRows.find(p=>p.id===postId);if(post&&!post.scrapped){post.scrapped=true;renderDaily()}
+  const post=dailyRows.find(p=>p.id===postId);
+  if(post&&!post.scrapped){
+   post.scrapped=true;
+   // Update just the saved PDF. Rebuilding the feed resets active slides and playback.
+   const card=[...$('#dailyPosts').children].find(el=>el.dataset.postId===postId);
+   const actions=card?.querySelector(':scope.has-pdf-cover > .daily-actions');
+   if(actions&&!actions.querySelector('.post-thanks-button')){
+    const thanks=postThanksControl(post,true);
+    if(thanks){actions.querySelector('.thanks-count')?.remove();actions.append(thanks)}
+   }
+  }
   $('#studioToast')?.classList.remove('show');
   await openKeptScrap(r=>r.post_id==='daily:'+postId,{page});
  }catch(e){if(student?.id===owner)studioProblem(e.message)}
