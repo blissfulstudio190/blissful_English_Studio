@@ -30,9 +30,7 @@
   & .journal-apple-toggle[aria-expanded=true]::after{transform:rotate(225deg);margin-bottom:0}
   & .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
  }
- #studentJournalPage{
-  & .journal-apple-toggle>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
- }
+ #studentJournalPage .journal-apple-toggle>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
  /* Folded: a 44px window onto Apple's own play/pause button at the lower left of
     its 320 × 175 player. The frame is never moved, removed or reloaded. */
@@ -54,8 +52,7 @@
   min-height:var(--studio-ui-control,44px);margin:0;padding:0 4px;border:0;border-radius:6px;
   font:inherit!important;background:transparent;color:inherit;box-shadow:none
  }
- :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song{justify-content:flex-end;width:var(--studio-ui-control,44px);max-width:none}
- :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song{flex:none}
+ :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song{justify-content:flex-end;width:var(--studio-ui-control,44px);max-width:none;flex:none}
  :is(#studentJournalPage,.post-music-editor) .journal-song-editor>.journal-song-title{display:block;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
  /* Keep the note visible independently of play, stop and disclosure state. */
  :is(.journal-song.journal-music-player,.journal-music-player>.journal-song-title,.journal-music-player>.journal-apple-toggle)::before{
@@ -201,8 +198,10 @@
   & .music-facets select:not([hidden]):only-child{flex:0 1 auto}
  }
  .journal-music .music-results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin-inline:-8px;padding:5px 8px;touch-action:pan-y}
- .music-sheet .music-list{overscroll-behavior:contain}
- .music-sheet .music-trend-header{display:flex;align-items:center;gap:5px;min-width:0;color:#50485d;font-size:max(14px,.9rem)}
+ .music-sheet{
+  & .music-list{overscroll-behavior:contain}
+  & .music-trend-header{display:flex;align-items:center;gap:5px;min-width:0;color:#50485d;font-size:max(14px,.9rem)}
+ }
  .music-trend-header{flex-wrap:wrap;border-top:1px solid #ece9ef;margin-top:5px;padding:10px 0 4px}
  .music-trend-header strong,.music-section-title{font-size:max(16px,1rem);color:#322a40;font-weight:600}
  .music-trend-header time{font-size:max(13px,.82rem);color:#70687b}
@@ -246,9 +245,11 @@
  .journal-music .music-sheet .music-volume{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap;position:absolute;z-index:3;top:55px;right:12px;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid #e9e5ef;border-radius:14px;background:white;box-shadow:0 6px 24px #35224924}
  .music-sheet .music-volume input{flex:1;min-width:0;width:125px;margin:0;min-height:32px;accent-color:#685089}
  @container (max-width:17rem){
-  .journal-music .music-pick-action::after{display:none}
-  .journal-music .music-sheet .journal-track .music-star{right:2.15rem}
-  .journal-music .journal-track .music-pick{grid-template-columns:minmax(0,1fr) 2.15rem}
+  .journal-music{
+   & .music-pick-action::after{display:none}
+   & .music-sheet .journal-track .music-star{right:2.15rem}
+   & .journal-track .music-pick{grid-template-columns:minmax(0,1fr) 2.15rem}
+  }
  }
  .journal-music .music-heading .music-confirm{background:#664594;color:white;border:none;border-radius:16px}
  .music-heading .music-confirm:disabled{opacity:.45}
@@ -260,9 +261,7 @@
  .journal-music{
   & .music-pick{text-align:left;min-width:0;background:transparent;border:0;color:inherit;box-shadow:none}
   & .music-row:has(>.music-pick[aria-pressed=true]){isolation:isolate}
- }
- /* The highlight covers the whole row, with room around the icon and the action. */
- .journal-music{
+  /* The highlight covers the whole row, with room around the icon and the action. */
   & .music-row:has(>.music-pick[aria-pressed=true])::before{content:'';position:absolute;inset:2px -8px;z-index:-1;border-radius:12px;background:#eee6fa}
   & .music-row>.music-pick[aria-pressed=true]{color:#50317e}
  }
@@ -340,9 +339,11 @@
   font-size:23px!important;font-family:Arial,sans-serif!important;line-height:1
  }
  .post-music-editor .journal-music .journal-apple-attachment:has(>.journal-music-remove){display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center}
- .post-music-editor .journal-music .journal-apple-attachment>.journal-apple-toggle{grid-row:1;grid-column:1}
- .post-music-editor .journal-music .journal-apple-attachment>.journal-music-remove{grid-row:1;grid-column:2}
- .post-music-editor .journal-music .journal-apple-attachment>.journal-apple-player{grid-column:1/-1}
+ .post-music-editor .journal-music .journal-apple-attachment{
+  &>.journal-apple-toggle{grid-row:1;grid-column:1}
+  &>.journal-music-remove{grid-row:1;grid-column:2}
+  &>.journal-apple-player{grid-column:1/-1}
+ }
  .journal-apple-attachment>.journal-music-remove{align-self:center;order:3}
  #studentJournalPage .journal-practice-heading .journal-music-remove{order:2}
  @media(max-width:599px){
@@ -356,21 +357,28 @@
    width:100%;max-width:100%;height:clamp(min(54dvh,360px),var(--music-drag-height,var(--music-snap-height)),calc(100dvh - env(safe-area-inset-top,0px)));
    max-height:calc(100dvh - env(safe-area-inset-top,0px));margin:0 auto 0;border-radius:22px 22px 0 0;
    padding:3px 14px max(12px,env(safe-area-inset-bottom));overflow:auto}
-  .journal-music .music-sheet.music-expanded{--music-snap-height:98dvh}
-  .journal-music .music-sheet[open]:not(:has(.music-library[hidden])){overflow:hidden}
+  .journal-music{
+   & .music-sheet.music-expanded{--music-snap-height:98dvh}
+   & .music-sheet[open]:not(:has(.music-library[hidden])){overflow:hidden}
+  }
   .journal-music .music-sheet .music-sheet-handle{display:grid;place-items:center;flex:none;width:100%;height:32px;min-height:32px;
    margin:0;padding:0;background:transparent;border:0;box-shadow:none;touch-action:none;cursor:ns-resize}
   .music-sheet-handle::before{content:'';width:44px;height:4px;border-radius:4px;background:#a59bad}
-  .journal-music .music-heading{flex:none;margin-bottom:4px}
-  .journal-music .music-library{height:auto;flex:1;min-height:0}
-  .journal-music .music-sheet .music-volume{top:82px}
-  .journal-music .music-clip{flex:none}
+  .journal-music{
+   & .music-heading{flex:none;margin-bottom:4px}
+   & .music-library{height:auto;flex:1;min-height:0}
+   & .music-sheet .music-volume{top:82px}
+   & .music-clip{flex:none}
+  }
   @media(prefers-reduced-motion:no-preference){
    .journal-music .music-sheet:not([style*="--music-drag-height"]){transition:height .18s ease-out}
   }
  }
  @media(max-height:480px){
-  .journal-music .music-sheet{--music-snap-height:98dvh;padding-block:2px}
-  .journal-music .music-sheet .music-sheet-handle{display:none}
+  .journal-music{
+   & .music-sheet{--music-snap-height:98dvh;padding-block:2px}
+   & .music-sheet .music-sheet-handle{display:none}
+  }
  }
 </style>
+
