@@ -129,4 +129,7 @@ GUEST_TRIAL_NO_SMS_ENABLED=os.environ.get('GUEST_TRIAL_NO_SMS_ENABLED','0' if PU
 # Members look around one another's gardens on the website too, within each owner's audience. 0 closes that page.
 GARDEN_BROWSING=os.environ.get('GARDEN_BROWSING','1')=='1'
 SIGNUP_PHONE_VERIFICATION_REQUIRED=os.environ.get('SIGNUP_PHONE_VERIFICATION_REQUIRED','0')=='1'
+# Sign-in attempts on one account from all networks together, in five minutes.
+ACCOUNT_ATTEMPT_LIMIT=60
+BEHIND_RENDER=os.environ.get('RENDER')=='true'
 ATTEMPTS=defaultdict(deque)

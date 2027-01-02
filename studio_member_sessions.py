@@ -50,6 +50,7 @@ def student_login():
     with context.db() as c:
         r=c.execute('SELECT * FROM students WHERE email=?',(email,)).fetchone()
         if not r or r['id'].startswith('trialguest_') or r['email'].endswith('@invite.blissful.invalid'): return error('없는 아이디입니다. 회원가입 해주세요.',401)
+        if context.throttled('student',settings.ACCOUNT_ATTEMPT_LIMIT,account=r['id']): return error('Too many attempts. Try again in five minutes.',429)
         if not password_matches(password,r['password_hash']): return error('비밀번호가 올바르지 않습니다.',401)
         if not r['verified']: return error('Please select Create account first and verify your email before signing in.',403)
         remember=x.get('remember_login') is True and not review_request() and not session.get('review_scope') and not settings.STAGING and not settings.REVIEW_MODE and r['id']!=settings.REVIEW_ID
