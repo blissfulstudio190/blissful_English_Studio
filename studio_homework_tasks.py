@@ -21,7 +21,12 @@ def accept_homework(c, owner, data, limit, set_deadline, next_lesson_day=None):
         FROM studio_items WHERE kind='note' AND owner=? AND id=?""", (owner, note_id)).fetchone()
     if not row or not (row['assignment'] or '').strip():
         raise LookupError('등록된 숙제가 없습니다.')
-    if accepted_homework(c, owner, note_id):
+    existing = accepted_homework(c, owner, note_id)
+    if existing:
+        # Re-accepting during the undo window restores the same linked task.
+        c.execute("""UPDATE studio_items SET payload=json_remove(payload,'$.delete_until')
+            WHERE kind=? AND owner=? AND id=? AND json_extract(payload,'$.delete_until') IS NOT NULL""",
+            (TASK_KIND, owner, existing['id']))
         return
     count = c.execute('SELECT COUNT(*) FROM studio_items WHERE kind=? AND owner=?',
                       (TASK_KIND, owner)).fetchone()[0]

@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const html=fs.readFileSync(new URL('../frontend/pages/student-learning.html',import.meta.url),'utf8');
+const js=fs.readFileSync(new URL('../frontend/js/learning-progress.js',import.meta.url),'utf8');
+test('To-do settings omit category and include date shortcuts and weekly options',()=>{
+ const section=html.slice(html.indexOf('id="learningTasks"'),html.indexOf('id="reviewPathOverview"'));
+ assert.doesNotMatch(section,/학습 유형|learningTaskCategory|study-category-options/);
+ assert.doesNotMatch(js,/learningTaskCategory/);
+ for(const suffix of ['', 'Edit'])for(const key of ['Repeat','Days','Today','Tomorrow','Deadline'])assert.match(section,new RegExp('id="learningTask'+key+suffix+'"'));
+ assert.equal((section.match(/STUDIO_INCLUDE:frontend\/shared\/task-repeat-options.html/g)||[]).length,2);
+});
+test('To-do settings, retries and legacy homework remain compatible',async()=>{
+ const calls=[],ids=new Map(),events=new Map();
+ for(const m of html.matchAll(/id="(learningTask[^"]+)"/g)){
+  ids.set('#'+m[1],{value:'',checked:false,disabled:false,hidden:false,open:false,textContent:'',
+   classList:{toggle(){}},addEventListener(name,fn){events.set(m[1]+':'+name,fn)},focus(){},close(){}});
+ }
+ let success=true;
+ const ctx=vm.createContext({
+  $:selector=>ids.get(selector)||null,changeLearningTask:async data=>{calls.push(JSON.parse(JSON.stringify(data)));return success},
+  parkInlineForm(){},openInlineForm(){},today:()=> '2027-01-02',learningTaskBusy:false,taskRequestDraft:null,
+  document:{addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){},setItem(){}},
+ });
+ vm.runInContext(js.slice(js.indexOf('function setTaskDate('),js.indexOf('function dismissTaskUndo('))+
+ js.slice(js.indexOf('function taskSortKey('),js.indexOf('async function refreshTaskSnapshot(')),ctx);
+ const get=id=>ids.get('#learningTask'+id),submit={preventDefault(){}};
+ get('Text').value='외부 백업';get('Urgent').checked=true;
+ events.get('learningTaskTomorrow:click')();
+ success=false;await get('Form').onsubmit(submit);const first=calls[0];
+ assert.equal(first.deadline,'2027-01-03');assert.equal(first.category,undefined);
+ assert.equal(get('Text').value,'외부 백업');success=true;
+ await get('Form').onsubmit(submit);assert.equal(calls[1].request_id,first.request_id);assert.equal(get('Text').value,'');
+ get('Text').value='Daily walk';get('Repeat').value='daily';events.get('learningTaskRepeat:change')();
+ assert.equal(get('Deadline').disabled,true);await get('Form').onsubmit(submit);
+ assert.deepEqual(calls[2].repeat_days,[]);assert.equal(calls[2].repeat_daily,true);assert.equal(calls[2].deadline,null);
+ get('Text').value='Weekly exercise';get('Repeat').value='weekly';events.get('learningTaskRepeat:change')();
+ assert.equal(get('Day5').checked,true);get('Day0').checked=true;await get('Form').onsubmit(submit);
+ assert.deepEqual(calls[3].repeat_days,[0,5]);assert.equal(calls[3].repeat_daily,false);
+ vm.runInContext("openLearningTaskDeadline({id:'old',category:'read',repeat_days:[2]}, {})",ctx);
+ assert.equal(get('RepeatEdit').value,'weekly');assert.equal(get('DayEdit2').checked,true);
+ get('DeadlineEditForm').onsubmit(submit);assert.deepEqual(calls[4],{action:'settings',id:'old',deadline:null,repeat_daily:false,repeat_days:[2]});
+ vm.runInContext("openLearningTaskDeadline({id:'hw',note_id:'n1',category:'read',deadline:'2027-01-04'}, {})",ctx);
+ assert.equal(get('RepeatEdit').disabled,true);assert.equal(get('RepeatEdit').value,'');assert.equal(get('DeadlineEdit').value,'2027-01-04');
+});
