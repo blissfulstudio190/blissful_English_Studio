@@ -237,3 +237,7 @@ Treedays is also on the website (owner decision, December 27, 2026, changed from
 
 ### Compact paired reservation tabs (January 1, 2027)
 The booking page owns the two reservation tabs in one equal-width row, starting at the page content edge: shared 44px minimum height, 16px labels, 8px gap, no 40/46/52px overrides. The pair expands only to 22rem. In archive and Favbread view switches, equal flexible controls retain their one-line labels at normal widths. Use the shared 8px gap around journal filters. Do not force a single line when text enlargement would clip a label or make a touch target unusable.
+
+### Feature icon tiles (January 2, 2027)
+
+Use the shared feature icon registry in the first-visit stylesheet with the existing tint design tokens. A destination keeps the same tint on the header, overflow menu, workspace rail, learning/profile shortcuts and headings; selection is separate from the tile. Use the complete existing service logo tile for Toofish, Favbread and Treedays, including the server-rendered mobile menu. Do not apply feature tiles to generic toolbar actions or replace personal portraits.
