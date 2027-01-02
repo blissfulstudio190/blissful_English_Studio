@@ -1946,6 +1946,29 @@ class DiaryTests(unittest.TestCase):
             self.assertIn(placement,result)
             self.assertNotIn('data-journal-size',result)
 
+    def test_new_sport_stickers_and_flow_modes_are_allowlisted(self):
+        from studio_diary_rich import clean_diary_rich, JOURNAL_STICKERS
+        from pathlib import Path
+        ids = [name for name in JOURNAL_STICKERS if name.startswith('sport-')]
+        self.assertEqual(len(ids), 16)
+        root = Path(__file__).resolve().parents[1]
+        for id in ids:
+            self.assertTrue((root / 'static/journal/art' / (id + '.webp')).is_file())
+        def clean(extra):
+            return clean_diary_rich([f'Before <span data-journal-sticker="sport-freestyle" {extra}></span> after',''])[0]
+        for side in ('left','center','right'):
+            flow=side+',260,15,500'
+            self.assertIn(f'data-journal-flow="{flow}"', clean(f'data-journal-flow="{flow}"'))
+        for bad in ('left,49,0,0','center,901,0,0','right,260,360,0','left,260,0,1001','left,260,0,0; color:red'):
+            self.assertNotIn('data-journal-flow',clean(f'data-journal-flow="{bad}"'))
+        placement='500,500,200,0,1000,1'
+        value=clean(f'data-journal-placement="{placement}" data-journal-header="" data-journal-mode="overlay" data-journal-flow="center,260,0,500"')
+        self.assertIn('data-journal-header=""',value)
+        self.assertIn('data-journal-mode="overlay"',value)
+        self.assertNotIn('data-journal-flow',value)
+        self.assertNotIn('data-journal-mode',clean('data-journal-mode="malicious"'))
+        self.assertNotIn('data-journal-header',clean('data-journal-header=""'))
+
     def test_journal_inline_media_budget_across_rich_fragments(self):
         from studio_diary_rich import clean_diary_rich
         from PIL import Image

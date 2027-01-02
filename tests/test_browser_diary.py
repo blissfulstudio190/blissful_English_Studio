@@ -247,7 +247,10 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.move(x+(offset if x>box['x']+box['width']/2 else -offset),
                                     y+(offset if y>box['y']+box['height']/2 else -offset),steps=6)
                     page.mouse.up()
-                # Lifted out of the text, it floats at a size that can be held and resized.
+                # Explicit overlay retains exact free positions and rotations.
+                sticker.click()
+                menu.click()
+                page.get_by_role('button',name='글 위에 배치',exact=True).click()
                 box=editor_box.bounding_box()
                 sticker.hover()
                 page.mouse.down()
@@ -448,6 +451,46 @@ class BrowserDiary(unittest.TestCase):
                 topic.get_by_role('button',name='사진 삭제').click()
                 expect(topic.locator('img')).to_have_count(0)
                 self.assertEqual(errors,[])
+            finally:
+                browser.close()
+
+    def test_sport_sticker_automatic_space_header_and_explicit_overlay(self):
+        from studio_diary_rich import clean_diary_rich
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True,args=['--no-sandbox'],executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
+            try:
+                page=browser.new_page(viewport={'width':390,'height':844})
+                page.set_content('<!doctype html>'+journal_style_blocks()+'<main id="studentJournalPage"><div class="diary-rich-wrap" data-journal-layout="pool"><div class="diary-rich-editor" contenteditable="true"></div></div></main>')
+                page.add_script_tag(path=ROOT/'frontend/js/journal-placement.js')
+                text='Went swimming today. I feel calm and refreshed. The water was refreshing and I hope to swim again tomorrow.'
+                editor=page.locator('.diary-rich-editor')
+                editor.evaluate('(e,t)=>{e.textContent=t;const m=journalSticker("sport-freestyle");e.append(m);journalWrap(m);m.tabIndex=0;bindJournalDecorationDrag(e,{enabled:()=>true,select:()=>{},change:()=>{}})}',text)
+                mark=editor.locator('[data-journal-sticker]')
+                def drop(x,y):
+                    old=mark.bounding_box();page.mouse.move(old['x']+old['width']/2,old['y']+old['height']/2)
+                    page.mouse.down();page.mouse.move(x,y,steps=8);page.mouse.up()
+                def collision():
+                    return editor.evaluate("""e=>{const m=e.querySelector('[data-journal-sticker]').getBoundingClientRect(),w=document.createTreeWalker(e,4),r=document.createRange();for(let n;n=w.nextNode();){if(!n.data.trim())continue;r.selectNodeContents(n);for(const t of r.getClientRects())if(t.left<m.right-3&&t.right>m.left+3&&t.top<m.bottom-3&&t.bottom>m.top+3)return true}return false}""")
+                box=editor.bounding_box();drop(box['x']+box['width']/2,box['y']+35)
+                self.assertTrue(mark.get_attribute('data-journal-flow').startswith('center,'))
+                self.assertEqual(editor.text_content(),text)
+                self.assertFalse(collision())
+                for width in (320,390,844,1366):
+                    page.set_viewport_size({'width':width,'height':844})
+                    self.assertFalse(collision(),width)
+                page.set_viewport_size({'width':390,'height':844})
+                box=editor.bounding_box();drop(box['x']+box['width']/2,box['y']-34)
+                self.assertIsNotNone(mark.get_attribute('data-journal-header'))
+                self.assertLess(mark.bounding_box()['y'],editor.bounding_box()['y'])
+                saved=clean_diary_rich([editor.evaluate('e=>e.innerHTML'),''])[0]
+                self.assertIn('data-journal-header',saved)
+                editor.evaluate("e=>{const m=e.querySelector('[data-journal-sticker]');journalDropSticker(m,e,e.clientWidth/2,35,journalDecorationGeometry(m,e),'overlay')}")
+                self.assertEqual(mark.get_attribute('data-journal-mode'),'overlay')
+                self.assertIsNone(mark.get_attribute('data-journal-flow'))
+                self.assertEqual(editor.text_content(),text)
+                box=editor.bounding_box();drop(box['x']+box['width']/2,box['y']+box['height']+35)
+                self.assertIsNotNone(mark.get_attribute('data-journal-flow'))
+                self.assertGreaterEqual(editor.bounding_box()['y']+editor.bounding_box()['height'],mark.bounding_box()['y']+mark.bounding_box()['height']-1)
             finally:
                 browser.close()
 
@@ -8076,9 +8119,9 @@ class BrowserDiary(unittest.TestCase):
                             # Drawing, eighteen papers and nine sets, without opening anything.
                             expect(panel.locator('button:visible')).to_have_count(28)
                         elif trigger=='스티커':
-                            for pack in ('수채화','빈티지','테이프','메모지','글자','스탬프','소품','일상','자연','카페','운동','구기','수영장','바다','여행','축하','캐릭터','움직임'):
+                            for pack in ('수채화','빈티지','테이프','메모지','글자','스탬프','소품','일상','자연','카페','운동','러닝','구기','수영장','바다','여행','축하','캐릭터','움직임'):
                                 button(pack).click()
-                                expect(panel.locator('.journal-sticker-choice:visible')).to_have_count(6)
+                                expect(panel.locator('.journal-sticker-choice:visible')).to_have_count({'운동':10,'러닝':4,'수영장':14}.get(pack,6))
                         else:
                             expect(panel.locator('button:visible')).to_have_count(18)
                         self.assertAlmostEqual(editor.bounding_box()['y'],before,delta=1)

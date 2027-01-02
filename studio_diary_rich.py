@@ -17,6 +17,7 @@ JOURNAL_STICKERS = frozenset((
     'leaf', 'tulip', 'daisy', 'sun', 'cloud', 'umbrella',
     'coffee', 'cake', 'toast', 'strawberry', 'icecream', 'cookie',
     'dumbbell', 'sneaker', 'yogamat', 'sportbottle', 'stopwatch', 'medal',
+    'sport-freestyle', 'sport-backstroke', 'sport-breaststroke', 'sport-swim-face', 'sport-goggles', 'sport-pullbuoy', 'sport-kickboard', 'sport-fins', 'sport-runner', 'sport-stretch', 'sport-shoes', 'sport-cyclist', 'sport-yoga', 'sport-lift', 'sport-hiker', 'sport-tennis',
     'soccer', 'basketball', 'tennis', 'baseball', 'shuttlecock', 'bowling',
     'goggles', 'swimcap', 'swimring', 'kickboard', 'swimmer', 'towel',
     'shell', 'starfish', 'fish', 'whale', 'palm', 'surf',
@@ -52,7 +53,16 @@ def sticker_layout(attrs):
             if marker in attrs:
                 placement += f' {marker}=""'
     if placement:
+        if 'data-journal-header' in attrs:
+            placement += ' data-journal-header=""'
+        if attrs.get('data-journal-mode') in ('auto', 'overlay'):
+            placement += f' data-journal-mode="{attrs["data-journal-mode"]}"'
         return placement
+    flow = re.fullmatch(r'(left|center|right),([0-9]{2,3}),([0-9]{1,3}),([0-9]{1,4})', attrs.get('data-journal-flow') or '')
+    if flow:
+        side, size, angle, x = flow.groups()
+        if 50 <= int(size) <= 900 and int(angle) < 360 and int(x) <= 1000:
+            return f' data-journal-flow="{side},{int(size)},{int(angle)},{int(x)}"'
     if 'data-journal-wrap' in attrs and sticker not in TAPES:
         # Beside the writing: empty is the starting size, a number the writer's own per-mille width.
         wrap = attrs['data-journal-wrap'] or ''
