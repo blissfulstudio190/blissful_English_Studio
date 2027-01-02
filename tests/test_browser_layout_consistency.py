@@ -106,8 +106,7 @@ class LayoutConsistency(unittest.TestCase):
             reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
                                 data=request.post_data_buffer, headers={
                                     k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
-            headers = {'location': reply.headers['Location']} if reply.headers.get('Location') else {}
-            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type, headers=headers)
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
         page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block',
                                 **(dict(is_mobile=True, has_touch=True, device_scale_factor=2) if touch else {}))
         page.clock.set_fixed_time(self.now)
@@ -540,7 +539,11 @@ class LayoutConsistency(unittest.TestCase):
         for member in (False, True):
             with self.subTest(member=member):
                 client = self.client(student_id='ha', student_version=0) if member else self.client()
-                page = self.open(browser, client, 390, 844, 'contact?from=kakao')
+                # route.fulfill cannot follow a synthetic host's HTTP redirect.
+                # Assert the real Flask redirect first, then load its exact target in the browser fixture.
+                redirected = client.get('/contact?from=kakao')
+                self.assertEqual(redirected.status_code, 302)
+                page = self.open(browser, client, 390, 844, redirected.headers['Location'].lstrip('/'))
                 desk = page.locator('#learningToolsDialog')
                 expect(desk).to_be_visible()
                 expect(desk.locator('textarea')).to_be_visible()

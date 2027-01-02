@@ -11,6 +11,7 @@ import studio_review_pages as review_pages
 import studio_search_pages as search_pages
 import studio_settings as settings
 import studio_site_content as site_content
+import studio_contact_channels as contact_channels
 from studio_assets import brotli_body, public_scripts, public_styles, startup_shell
 from studio_public_home import garden_script, guest_home, home_assets
 from studio_request_context import auth
@@ -67,6 +68,7 @@ def not_found(exc):
 # established destination routes as the single owner of access and UI behavior.
 PUBLIC_SHORT_LINKS = {
     '/contact': '/?page=home&entry=contactCenterOpen',
+    '/kakao': '/?page=home&entry=contactCenterOpen',
     '/booking': '/#booking',
     '/pricing': '/?page=home&entry=homePrices',
     '/trial': '/?page=trial',
@@ -125,8 +127,12 @@ def register_routes(app):
     def public_short_link():
         if settings.REVIEW_MODE:
             abort(404)
+        path = request.path.rstrip('/')
         member = bool(session.get('student_id')) and not auth()
-        response = redirect(public_short_destination(request.path.rstrip('/'), request.args, member), code=302)
+        channel = contact_channels.kakao_chat_url() if path == contact_channels.KAKAO_PATH else ''
+        response = redirect(channel or public_short_destination(path, request.args, member), code=302)
+        if channel:
+            response.headers['Referrer-Policy'] = 'no-referrer'
         response.headers['Cache-Control'] = 'no-store'
         response.vary.add('Cookie')
         return response

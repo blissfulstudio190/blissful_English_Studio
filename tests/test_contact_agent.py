@@ -115,6 +115,22 @@ class ContactAgent(unittest.TestCase):
         self.assertEqual(client.get('/contact?utm_source=private%40example.invalid').headers['Location'], expected)
         self.assertEqual(client.get('/booking?from=instagram').headers['Location'], '/?utm_source=instagram&utm_medium=social#booking')
 
+    def test_official_kakao_route_validates_destination_never_forwards_query(self):
+        from studio_contact_channels import DEFAULT_KAKAO_CHAT_URL, public_contact_text
+        with patch('studio_contact_channels.settings.PUBLIC', True):
+            for client in (self.client(), self.client('alice')):
+                response = client.get('/kakao?email=private%40example.invalid&next=https://evil.example')
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.headers['Location'], DEFAULT_KAKAO_CHAT_URL)
+                self.assertEqual(response.headers['Referrer-Policy'], 'no-referrer')
+                self.assertIn('no-store', response.headers['Cache-Control'])
+            for invalid in ('', 'http://pf.kakao.com/_wrong/chat', 'https://pf.kakao.com.evil.example/_x/chat',
+                            'https://pf.kakao.com/_x/chat?token=private'):
+                with patch.dict(os.environ, KAKAO_CHANNEL_CHAT_URL=invalid):
+                    self.assertEqual(self.client().get('/kakao').headers['Location'], '/?page=home&entry=contactCenterOpen')
+            with patch('studio_contact_channels.settings.CONTACT','Kakao: blissful_English'):
+                self.assertNotIn('blissful_English',public_contact_text())
+
     def test_public_question_is_answered_and_only_the_enquiry_is_sent(self):
         client = self.client('alice')
         item, call = self.ask(client, 'answer', '50분 4회권은 190,000원이고 유효기간은 6주예요.')

@@ -21,7 +21,7 @@ function gaClean(name,p={}){if(!p||typeof p!=='object')return null;switch(name){
  case 'file_download':return GA_EXTENSIONS.includes(p.file_extension)&&[...Object.keys(GA_TOPICS),'other'].includes(p.material_topic)&&GA_AREAS.includes(p.material_area)?{file_extension:p.file_extension,file_name:p.material_topic+'.'+p.file_extension,material_topic:p.material_topic,material_area:p.material_area}:null;
  case 'lesson_booked':case 'trial_booked':return [25,30,50,60,90,100,120].includes(p.duration)&&gaNumber(p.lesson_count,1,13)&&['online','in_person'].includes(p.lesson_mode)&&['online','yeongdeungpo','bangbae','mixed'].includes(p.lesson_location)?{duration:p.duration,lesson_count:p.lesson_count,lesson_mode:p.lesson_mode,lesson_location:p.lesson_location}:null;
  case 'purchase':{const sku=p.duration+':'+p.quantity;return gaPassPrice(sku,p.value)&&/^[a-f0-9]{64}$/.test(p.transaction_id||'')?{transaction_id:p.transaction_id,currency:'KRW',value:p.value,items:[{item_id:'pass_'+sku.replace(':','_'),item_name:p.quantity===1&&p.value===GA_PRICES['50:1']?'50 min trial lesson':p.duration+' min lesson pass / '+p.quantity+' sessions',price:p.value,quantity:1}]}:null;}
- case 'support_open':return {};
+ case 'support_open':case 'support_handoff':return {};
  case 'support_started':return ['ai','agent'].includes(p.method)?{method:p.method}:null;
  case 'outbound_click':return GA_CHANNELS.includes(p.provider)?{provider:p.provider}:null;
  // A journal shared as pictures: only how and in which size.

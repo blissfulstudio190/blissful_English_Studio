@@ -224,3 +224,12 @@ test('support funnel keeps only method and allowlisted channel, subject and emai
   assert.equal(b.messages.length,0);
  }
 });
+
+test('Kakao handoff is counted without personal data and only after consent',()=>{
+ for(const consent of ['yes','no']){
+  const b=browser({storage:new Map([[consentKey,consent]])});b.api.view('account');if(consent==='yes')b.ready();
+  b.dispatch('click',{isTrusted:true,target:{closest:()=>({href:'https://studio.example/kakao'})}});
+  const events=b.messages.filter(m=>m.name==='support_handoff');assert.equal(events.length,consent==='yes'?1:0);
+  if(events.length)assert.deepEqual({...events[0].params},{});
+ }
+});

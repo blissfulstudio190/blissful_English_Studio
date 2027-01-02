@@ -95,7 +95,7 @@ function setStudentBookingEvents(owner,rows){const month=$('#bookingHistoryMonth
 $('#bookingHistoryMonth').onchange=$('#bookingHistoryStatus').onchange=renderStudentBookingEvents;
 function available(d,len,rows,lead=5){const out=[];for(const [a,b] of openRanges(d))for(let t=a;t+len<=b;t+=30){if(seoulLessonMillis(d,hm(t))<Date.now()+lead*3600000)continue;if(!rows.some(r=>r.date===d&&occupiesCalendarSlot(r)&&mins(r.start)<t+len&&mins(r.end)>t))out.push(hm(t))}return out}
 function openBusinessAdminLogin(){if(admin||config.review||publicPage?.review)return;if(globalThis.studioStudentPreview)return;if(!local){location.assign('/admin-login');return;}adminLoginIntent=true;$('#login').classList.remove('hidden');$('#dashboard').classList.add('hidden');$('#loginError').textContent='';view('teacher')}
-function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
+function renderBusinessFooter(items){const section=document.getElementById('businessFooter'),list=document.getElementById('businessDetails');list.replaceChildren();if(Array.isArray(items))for(const item of items){if(!item||typeof item.label!=='string'||typeof item.value!=='string'||!item.value.trim())continue;const group=document.createElement('div'),label=document.createElement('dt'),value=document.createElement('dd');group.dataset.field=item.label;label.textContent=item.label;if(item.label==='상호명'&&item.value.includes('Blissful Studio')){const pos=item.value.indexOf('Blissful Studio'),trigger=button('Blissful Studio','business-name-admin',openBusinessAdminLogin);trigger.setAttribute('aria-label','Blissful Studio · 관리자 로그인');value.append(document.createTextNode(item.value.slice(0,pos)),trigger,document.createTextNode(item.value.slice(pos+'Blissful Studio'.length)))}else if(item.label==='카카오톡 채널'&&item.value==='/kakao'){const link=make('a','link','채팅하기');link.href='/kakao';link.target='_blank';link.rel='noopener noreferrer';value.append(link)}else value.textContent=item.value;group.append(label,value);list.append(group)}section.classList.toggle('hidden',!list.childElementCount)}
 function acctRow(title,subtitle,amount){const row=make('div','acct-row'),left=make('div');left.append(make('p','acct-row-title',title));if(subtitle)left.append(make('p','tiny',subtitle));row.append(left,make('span','acct-row-amount',amount));return row}
 // An in-page signup or a bootstrap retry can establish a role after the guest HTML arrived.
 const loadStudioScript = (() => {
@@ -203,15 +203,24 @@ async function studioJsonRequest(path,data,method,options={}){
   studioSharedReads.clear();
   try{return await studioJsonFetch(path,data,method,options)}finally{studioSharedReads.clear()}
  }
- // Never share pending reads across individual student profiles or projections.
- if(options.headers?.['X-Studio-Scope']||options.signal||path!=='studio/workspace'&&!path.startsWith('slots?'))return studioJsonFetch(path,data,method,options);
- const running=studioSharedReads.get(path);
+ const key=studioSharedReadKey(path,data,options);
+ if(key===null)return studioJsonFetch(path,data,method,options);
+ const running=studioSharedReads.get(key);
  if(running)return structuredClone(await running);
  const read=studioJsonFetch(path,data,method,options);
- studioSharedReads.set(path,read);
- try{return await read}finally{if(studioSharedReads.get(path)===read)studioSharedReads.delete(path)}
+ studioSharedReads.set(key,read);
+ try{return structuredClone(await read)}finally{if(studioSharedReads.get(key)===read)studioSharedReads.delete(key)}
 }
 const studioSharedReads=new Map();
+// Only equivalent, unscoped reads may share work; responses remain caller-owned.
+function studioSharedReadKey(path,data,options){
+ if(data||options.signal||options.onText||options.keepalive||path!=='studio/workspace'&&!path.startsWith('slots?'))return null;
+ const headers=Object.entries(options.headers||{}).map(([name,value])=>[name.toLowerCase(),String(value)]);
+ if(headers.some(([name])=>['x-studio-scope','x-studio-owner','content-type','x-booking-request'].includes(name))||new Set(headers.map(([name])=>name)).size!==headers.length)return null;
+ headers.sort(([a],[b])=>a.localeCompare(b));
+ return JSON.stringify([path,typeof admin!=='undefined'&&!!admin,typeof student!=='undefined'?student?.id??null:null,headers,
+  !!options.noStore,!!options.sessionCheck,!!options.bookingMessage,options.failureMessage||'']);
+}
 // One JSON object a line: text as it is written, then the final status and result.
 async function readStudioStream(res,onText){
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
@@ -633,6 +642,7 @@ function syncPaymentAvailability(){
  $('#cashReceiptFields').classList.toggle('hidden',!config.cashReceiptEnabled||!bank);
  $('#bankCheckout').classList.toggle('hidden',!bankEnabled()&&!cardRequestEnabled());
  $('#cardCheckoutGuide').hidden=!card;
+ studioSupport.configureManualLink($('#manualCardContact'));
  const missingRecipient=syncCardDelivery(card);
  $('#bankCheckoutFields').classList.toggle('hidden',!bank);
  for(const el of document.querySelectorAll('#bankCheckoutFields .bank-account-display,#bankCheckoutFields .bank-amount-row'))el.classList.toggle('hidden',bankAutoEnabled());
@@ -1408,9 +1418,8 @@ function renderCardOrderReceived(section,card,order){
  }else if(pending&&!cancelRequested){
   const guide=make('aside','bank-card-payment-guide');
   const instructions=make('p','card-instructions');
-  const contact='카카오톡(ID: blissful_English) 또는 문자(010-7309-9010)';
   if(!order.invoice_auto){
-   guide.append(make('p','',contact+'로 주문하신 수강권을 알려 주세요.'));
+   const help=make('p');help.append(studioSupport.manualLink(),' 또는 문자(010-7309-9010)로 주문하신 수강권을 알려 주세요.');guide.append(help);
   }else{
    guide.append(make('p','','청구서가 곧 도착할 거예요.'));
   }

@@ -17,6 +17,12 @@ function configureLink(link){
  link.href=entry;
  link.textContent=link.dataset.supportTopic==='history'?copy.action:copy.name;
 }
+function configureManualLink(link,english=false){
+ const channel=!!config.kakaoChannel&&!config.review&&!window.studioSampleSession;
+ link.href=channel?'/kakao':entry;link.textContent=channel?(english?'KakaoTalk channel':'카카오톡 채널'):(english?'Customer centre':'고객센터');
+ link.target='_blank';link.rel='noopener noreferrer';return link;
+}
+function manualLink(english=false){return configureManualLink(make('a','link'),english)}
 function invoiceHelp(){
  const help=make('p','','청구서가 3~5분 이내에 도착하지 않으면 '),link=make('a','link');
  link.dataset.supportTopic='invoice';configureLink(link);
@@ -111,6 +117,8 @@ async function contactDesk(host,live,topic='',question='',target=''){
   const chat=make('div','support-chat'),heading=make('div','support-heading'),chips=make('div','support-chips'),answer=make('div','support-guide');
   const text=make('textarea'),email=make('input'),status=make('p','message'),actions=make('div','learning-actions'),privacy=make('details','support-privacy');
   const send=button('','secondary',()=>submit(false)),bot=button('','primary',()=>submit(true));
+  const channelLink=config.kakaoChannel&&!config.review&&!window.studioSampleSession?manualLink():null;
+  const directHelp=channelLink?make('p','tiny'):null;
   const language=button('','link',()=>{english=!english;remember('support.language',tr('ko','en'));labels();paint(entries,list.querySelector('details[open]')?.dataset.id)});
   const questions=make('details','support-faq'),title=make('summary'),rows=make('div');
   questions.append(title,rows);
@@ -156,6 +164,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
    text.setAttribute('aria-label',tr('문의 내용','Message'));text.placeholder=tr('메시지를 입력해 주세요.','Type a message');
    email.placeholder=tr('답변받을 이메일','Email for replies');email.setAttribute('aria-label',email.placeholder);
    send.textContent=tr('상담원에게 문의','Message an agent');
+   if(channelLink){configureManualLink(channelLink,english);directHelp.replaceChildren(tr('개별 문의는 ','For individual enquiries, use '),channelLink,tr('에 남겨 주세요. 답변이 늦어질 수 있어요.','; replies may take time.'))}
    const agreed=readSetting(consentKey)==='yes';
    bot.textContent=agreed?tr('AI 상담','Ask AI'):tr('동의하고 AI 상담 시작','Agree & ask AI');
    privacy.replaceChildren(make('summary','',tr('AI 상담 시 문의 내용이 미국 Anthropic에 전송돼요. 개인정보는 적지 마세요. 자세히 보기','AI sends your message to Anthropic in the US. Omit personal details. Learn more')),
@@ -185,7 +194,7 @@ async function contactDesk(host,live,topic='',question='',target=''){
   if(!member)chat.append(email);
   actions.append(send);
   if(ai){chat.append(privacy);actions.append(bot)}
-  chat.append(actions,status);host.append(chat);
+  chat.append(actions,status);if(directHelp)chat.append(directHelp);host.append(chat);
  }
  host.append(list);
  if(!topic)try{await refresh()}catch(err){if(!changed)list.textContent=err.message}
@@ -255,5 +264,5 @@ function init(){
  });
  for(const id of ['contactCenterOpen','supportNav','supportFloat'])$('#'+id).onclick=()=>open();
 }
-return Object.freeze({init,open,policy,contact,bookingButton,invoiceHelp,receivedPaymentQuestion,refersToSupport,addNoticeAction,name:copy.name,english:copy.english,trialHelp:copy.trialHelp});
+return Object.freeze({init,open,policy,contact,bookingButton,invoiceHelp,configureManualLink,manualLink,receivedPaymentQuestion,refersToSupport,addNoticeAction,name:copy.name,english:copy.english,trialHelp:copy.trialHelp});
 })();
