@@ -106,7 +106,8 @@ class LayoutConsistency(unittest.TestCase):
             reply = client.open(url.path + ('?' + url.query if url.query else ''), method=request.method,
                                 data=request.post_data_buffer, headers={
                                     k: v for k, v in request.headers.items() if k in ('content-type', 'x-booking-request')})
-            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type)
+            headers = {'location': reply.headers['Location']} if reply.headers.get('Location') else {}
+            route.fulfill(status=reply.status_code, body=reply.data, content_type=reply.content_type, headers=headers)
         page = browser.new_page(viewport=dict(width=width, height=height), service_workers='block',
                                 **(dict(is_mobile=True, has_touch=True, device_scale_factor=2) if touch else {}))
         page.clock.set_fixed_time(self.now)
@@ -532,6 +533,22 @@ class LayoutConsistency(unittest.TestCase):
                     page.reload()
                     page.locator('#supportFloat').click()
                     expect(desk.locator('.support-log')).to_contain_text('예약 확인 요청')
+                page.close()
+
+    def test_short_contact_link_directly_opens_existing_support_for_guest_and_member(self):
+        browser = self.browse()
+        for member in (False, True):
+            with self.subTest(member=member):
+                client = self.client(student_id='ha', student_version=0) if member else self.client()
+                page = self.open(browser, client, 390, 844, 'contact?from=kakao')
+                desk = page.locator('#learningToolsDialog')
+                expect(desk).to_be_visible()
+                expect(desk.locator('textarea')).to_be_visible()
+                expect(desk.locator('[name=email]')).to_have_count(0 if member else 1)
+                page.locator('#learningToolsClose').click()
+                expect(desk).to_be_hidden()
+                if not member:
+                    expect(page.locator('#account')).to_be_visible()
                 page.close()
 
     def test_support_consent_history_and_agent_handoff(self):
