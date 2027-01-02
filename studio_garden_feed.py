@@ -11,6 +11,7 @@ from studio_garden_care import appearance, art_seed, care, garden_order, greenho
 from studio_garden_comments import comment_count, encouragement_count, encouragement_page, save_encouragement
 from studio_garden_messages import next_water_message
 from studio_garden_progress import garden_level_progress
+from studio_garden_water_history import cycle_scope, record_water, water_count
 from studio_garden_writing import dressed
 from studio_http import private_json
 from studio_shared_notes import shared_by
@@ -18,17 +19,20 @@ from studio_shared_notes import shared_by
 FEED_PAGE = 12
 
 
-def waterers(c, me, day=''):
+def waterers(c, me, day='', scope=None):
     """Who watered my Greenhouse: (member, days watered, last day), the latest first. Only its owner asks."""
+    extra = ' AND '+scope.clause('w.owner','w.day','w.visitor') if scope is not None else ''
+    params = dict(me=me, day=day, **(scope.params() if scope is not None else {}))
     return [tuple(row) for row in c.execute("""SELECT w.visitor,COUNT(*),MAX(w.day) FROM garden_water w
         WHERE w.owner=:me AND (:day='' OR w.day=:day) AND NOT EXISTS(SELECT 1 FROM friend_pairs b
             WHERE b.state='blocked' AND b.a=MIN(w.visitor,:me) AND b.b=MAX(w.visitor,:me))
-        GROUP BY w.visitor ORDER BY MAX(w.day) DESC,MAX(w.rowid) DESC""", dict(me=me, day=day))]
+        """+extra+""" GROUP BY w.visitor ORDER BY MAX(w.day) DESC,MAX(w.rowid) DESC""", params)]
 
 
-def waterer_list(c, me):
+def waterer_rows(c, me, scope, offset=0):
     names, people = member_names(c), []
-    for owner, times, day in waterers(c, me)[:200]:
+    rows = waterers(c, me, scope=scope)
+    for owner, times, day in rows[offset:offset+200]:
         if owner == '~question':
             people.append(dict(name='오늘의 질문', question=True, times=times, day=day))
             continue
@@ -38,7 +42,21 @@ def waterer_list(c, me):
         view = person(c, me, profile(c, owner, 'friends'))
         if view:
             people.append(dict(**view, times=times, day=day))
-    return private_json(people=people)
+    return dict(people=people, more=len(rows)>offset+200)
+
+
+def waterer_list(c, me):
+    return private_json(people=waterer_rows(c, me, cycle_scope(c, me))['people'])
+
+
+def plant_history(c, me, cycle, offset=0, water_offset=0):
+    current=cycle_scope(c, me).cycle
+    if type(cycle) is not int or not 0<=cycle<current:
+        return context.error('이 식물의 기록을 찾을 수 없어요.',404)
+    scope=cycle_scope(c, me, cycle, current)
+    return private_json(drops=water_count(c, me, scope),
+        waterers=waterer_rows(c, me, scope, water_offset),
+        encouragements=encouragement_page(c, me, me, member_names(c), offset=offset, scope=scope))
 
 
 def taggable(c, me, garden):
@@ -74,6 +92,7 @@ def garden_view(c, me, target, today, names=None, journals=None, nicknames=None)
     mine = me == other
     growth = garden_level_progress(c, other, persist=False)
     order = garden_order(c, other, growth)
+    scope = cycle_scope(c, other, growth['master_count'], growth['master_count'])
     # Signed-in members and teachers see the existing social display name.
     # A signed-out visitor sees only an explicitly chosen nickname on a public garden.
     # Journal, comments and member actions remain independently gated.
@@ -91,10 +110,10 @@ def garden_view(c, me, target, today, names=None, journals=None, nicknames=None)
     if mine:
         house['pot_cycles'] = cycles
     return {**dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me)),
-            **(dict(comments=comment_count(c, other, me), encouragements=encouragement_count(c, other, me), journal=None) if reader else {}),
+            **(dict(comments=comment_count(c, other, me), encouragements=encouragement_count(c, other, me, scope), journal=None) if reader else {}),
             **(dict(together=together(c, me, other), watering_nickname=(nicknames if nicknames is not None else public_nicknames(c, [other])).get(other)) if me and not mine else {}),
             **appearance(growth, order, own=mine), **house, **dressed(c, other, house['look'], journal),
-            **care(c, other, today, me)}
+            **care(c, other, today, me, scope)}
 
 
 def feed(c, me, data, today):
@@ -143,8 +162,7 @@ def garden_visit(c, me, target, today, water, encouragement=None):
         if encouragement is not None:
             c.execute('SAVEPOINT confirmed_watering')
         # A stale tab may have missed a successful watering earlier today.
-        result['water_added'] = c.execute(
-            'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
+        result['water_added'] = record_water(c, other, today, me)
         if result['water_added']:
             if other != me:
                 c.execute('INSERT OR REPLACE INTO garden_water_news VALUES(?,?,?)', (other, today, time.time()))
@@ -157,7 +175,7 @@ def garden_visit(c, me, target, today, water, encouragement=None):
                     c.execute('RELEASE confirmed_watering')
                     return failure
             c.execute('RELEASE confirmed_watering')
-            result['encouragement_page'] = encouragement_page(c, other, me, member_names(c))
+            result['encouragement_page'] = encouragement_page(c, other, me, member_names(c), scope=cycle_scope(c, other))
     # A visit is also the member's page: what they share, together in one place. A watering keeps what is on screen.
     shared = dict(journals=recent_shared(c, other, me, today), notes=shared_by(c, me, other)) if me and not water else {}
     return private_json(**result, **shared, **garden_view(c, me, target, today))
