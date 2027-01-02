@@ -1669,7 +1669,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   selectionPractice.hidden=!window.studioPracticeNotebook?.permitted()||!ready||!(/\s/.test(selectedText.trim()));
   selectionPractice.disabled=selectionPractice.hidden||selectedText.length>6000||!documentShadowRanges(selectedText).length;
   beginJournal.hidden=!allowed||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
-
  }
  // The chosen words in either view, found by source position rather than by highlight.
  function selectedWords(){

@@ -131,29 +131,26 @@
 .post-slides-track{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;aspect-ratio:4/5;border-radius:10px;background:#f4f1f7}
 .post-slides-track::-webkit-scrollbar{display:none}
 .post-slides-track>img{flex:0 0 100%;width:100%;height:100%;min-width:0;object-fit:contain;scroll-snap-align:start;scroll-snap-stop:always;border-radius:0;margin:0}
-.post-slides-foot{position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 64px}
-.post-slides-count{position:absolute;right:2px;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap}
+.post-slides-foot{position:relative;min-height:24px;display:flex;align-items:center;justify-content:center;padding:0 8px}
+.post-slides-foot:has(.post-slides-count){display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;padding:0 8px}
+.post-slides-count{grid-column:3;grid-row:1;justify-self:end;color:#3f364b;font-size:15px;line-height:24px;white-space:nowrap}
 .post-slides{
  & button.post-slides-arrow{position:absolute;top:calc(38% - 22px);width:44px;height:44px;min-width:0;min-height:0;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.65);color:#2b2230;font-size:26px;line-height:1;display:grid;place-items:center}
  & button.post-slides-arrow[hidden]{display:none}
 }
 .post-slides-arrow[aria-label="이전 이미지"]{left:8px}
 .post-slides-arrow[aria-label="다음 이미지"]{right:8px}
-.post-slides-bar{flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden}
-.post-slides-bar>span{display:block;height:100%;border-radius:inherit;background:#6b4a97}
+.post-slides-bar{grid-column:2;grid-row:1;display:flex;align-items:center;justify-content:center;gap:5px;min-height:24px;flex:0 0 auto}
+.post-page-dot{display:block;flex:none;width:7px;height:7px;border-radius:50%;background:#d9d5df}
+.post-page-dot.is-current{width:9px;height:9px;background:#9274b6}
+.post-page-dot.is-edge{width:5px;height:5px}
 .post-slides-bar[hidden],.post-slides button.post-slides-next[hidden]{display:none}
 .post-slides{
  & button.post-slides-next{position:relative;width:auto;min-width:0;min-height:0!important;height:24px;margin:0;border:0;border-radius:999px;background:#6b4a97;color:#fff;font-size:14px!important;line-height:24px;white-space:nowrap}
+ & button.post-slides-next:not(.post-slides-study){grid-column:1;grid-row:1;justify-self:start;padding-inline:8px}
  & button.post-slides-next::after{content:'';position:absolute;inset:-14px -8px -6px}
 }
-.post-slides-foot:has(>.post-slides-study){gap:8px}
-.post-slides-foot:has(>.post-slides-study),#dailyPosts>.has-slides .post-slides-foot:has(>.post-slides-study){padding-left:0}
-.post-slides-foot:has(>.post-slides-study) button.post-slides-next{flex:none;padding:0 10px}
-.post-slides-foot:has(>.post-slides-study) button.post-slides-next::after{inset-inline:-4px}
-.post-slides button.post-slides-study~.post-slides-next{background:#f3edf9;color:#5b4674}
-@media (prefers-reduced-motion:reduce){
-  .post-slides-bar>span{transition:none}
-}
+
 .daily-actions>.post-slides-status{flex:1 0 100%;margin:0}
 .daily-actions>.post-slides-status:empty{display:none}
 /* In landscape the artwork spans the left side, including the header height. */
@@ -219,6 +216,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
 .post-slides-sheet{box-sizing:border-box;position:fixed;inset:auto;width:max-content;min-width:190px;max-width:calc(100% - 16px);margin:0;padding:4px;border:1px solid #ddd3e8;border-radius:12px;background:#fff;color:#252130;box-shadow:0 6px 24px rgba(40,28,60,.18);overflow:auto}
 .post-slides-sheet::backdrop{background:none}
 .post-slides-sheet>.post-sheet-item{display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:44px;margin:0;padding:4px 14px;border:0;border-radius:8px;background:none;box-shadow:none;font-size:15px;text-align:left}
+.post-slides-sheet>.post-sheet-item[data-post-menu-action]{white-space:normal;overflow-wrap:anywhere}
 .post-slides-sheet>p{max-width:240px;margin:0;padding:4px 14px}
 .post-slides-sheet>p:empty{display:none}
 .post-cut-notes{margin:0 0 12px}
@@ -310,7 +308,7 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
    &:not(:has(.post-editing)){display:grid;grid-template-columns:var(--slide-width) minmax(0,1fr);grid-template-rows:auto auto auto auto 1fr auto;column-gap:20px;align-items:start}
    &:not(:has(.post-editing))>*{grid-column:2;min-width:0}
    &:not(:has(.post-editing))>:is(.post-slides,.post-pdf-media){grid-column:1;grid-row:1/-1;width:100%;max-width:none;margin:0}
-   &:not(:has(.post-editing))>.post-slides-side{grid-row:6;max-width:none;margin:6px 0 0;padding-top:4px;border-top:1px solid #ece5f1}
+   &:not(:has(.post-editing))>.post-slides-side{grid-row:6;max-width:none;margin:6px 0 0;padding-top:0;border-top:0}
    &:not(:has(.post-editing))>.post-slides-side>.post-slides-actions{margin-inline:-6px}
    & .post-slides-track{cursor:zoom-in}
    & .daily-text{-webkit-line-clamp:10}
@@ -354,8 +352,8 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
    &>.post-slides{max-width:none;margin:8px 0 0}
    &>.post-slides-side{max-width:none;margin:0 0 4px}
    & .post-slides-track{border-radius:0}
-   & .post-slides-foot{padding-inline:58px}
-   & .post-slides-count{right:14px}
+   & .post-slides-foot{padding-inline:14px}
+
    & .post-music{padding-inline:14px}
    & .post-slides-actions{padding-inline:6px 4px}
   }
@@ -561,8 +559,18 @@ main.wrap #dailyBeatitudes .daily-search-toggle{display:grid;place-items:center;
  }
 }
 #dailyPostPopupBody{
- & .post-slides-foot{padding:0 8px;gap:14px}
- & .post-slides-bar{max-width:min(70%,360px);height:4px}
+ & .post-slides-foot{padding:0 8px;gap:6px}
  & .post-slides-foot button.post-slides-next{flex:none;padding-inline:12px}
+}
+/* Full Toofish posts: social actions remain direct; vocabulary, scrap and
+   study reuse the existing header's more menu. Individual word saves remain
+   available in the reading pane. The light homepage and photo editor are not
+   full posts and retain their own actions. */
+:is(#dailyPosts,#dailyPostPopupBody) .has-slides :is(.post-cut-quick,.picture-extras,.picture-word-heading .post-cut-add,.post-slides-study){display:none!important}
+:is(#dailyPosts,#dailyPostPopupBody) .has-slides .post-slides-foot:not(:has(.post-slides-count)){display:none}
+:is(#dailyPosts,#dailyPostPopupBody) .has-slides .post-slides-side{border-top:0;padding-top:0}
+#dailyPosts>.has-slides .post-slides-actions{border:0}
+@media(max-width:600px){
+ #dailyPosts>.has-slides .post-slides-foot,#dailyPostPopupBody .post-slides-foot{padding-inline:8px;gap:6px}
 }
 </style>

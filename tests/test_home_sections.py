@@ -179,7 +179,7 @@ class HomeSectionTests(unittest.TestCase):
             track.evaluate(turn, 2)
             expect(count).to_have_text('3 / 3')
             page.wait_for_function("[...document.querySelectorAll('#homePosts li')].find(l=>l.textContent.includes('Holmes one')).querySelector('.home-post-track').lastChild.naturalWidth>0")
-            self.assertEqual(item.locator('.home-post-bar>i').evaluate('b=>b.style.width'), '100%')
+            expect(item.locator('.home-post-bar .is-current')).to_have_attribute('data-page','3')
             following = item.locator('.home-post-next')
             expect(following).to_have_text('다음 화 · Holmes two')
             self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth-innerWidth'), 1)
@@ -219,7 +219,7 @@ class HomeSectionTests(unittest.TestCase):
                     page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(origin + '/') else r.abort())
                     page.goto(origin + '/')
                     item = page.locator('#homePosts li').first
-                    track, count, done = (item.locator(name) for name in ('.home-post-track', '.home-post-count', '.home-post-bar>i'))
+                    track, count, done = (item.locator(name) for name in ('.home-post-track', '.home-post-count', '.home-post-bar .is-current'))
                     expect(count).to_have_text('1 / 6')
                     track.evaluate("t=>t.scrollIntoView({block:'center'})")
                     address, history = page.url, page.evaluate('history.length')
@@ -228,7 +228,7 @@ class HomeSectionTests(unittest.TestCase):
                     expect(count).to_have_text('1 / 6')
                     swipe(page, track.bounding_box(), dx=-220)
                     expect(count).to_have_text('2 / 6')
-                    self.assertAlmostEqual(done.evaluate('b=>parseFloat(b.style.width)'), 100 / 3, delta=.1)
+                    expect(done).to_have_attribute('data-page','2')
                     self.assertEqual(track.locator('img[src*="slide="]').count(), 3)
                     before = page.evaluate('scrollY')
                     swipe(page, track.bounding_box(), dx=-20, dy=-200)
@@ -601,7 +601,7 @@ class HomeSectionTests(unittest.TestCase):
                     boxes = page.locator(row + ' button:visible').evaluate_all('''es=>es.map(e=>{
                         const text=document.createRange();text.selectNodeContents(e.querySelector('span')||e);
                         return [e.textContent,text.getBoundingClientRect().height,e.getBoundingClientRect().right]})''')
-                    self.assertGreaterEqual(len(boxes), 3)
+                    self.assertGreaterEqual(len(boxes), 1 if row.startswith('#daily') else 3)
                     for name, height, right in boxes:
                         self.assertLess(height, 30, (width, row, name))
                         self.assertLessEqual(right, width - 4, (width, row, name))
