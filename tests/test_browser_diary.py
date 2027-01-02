@@ -2102,6 +2102,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(path=ROOT/'frontend/js/studio-browser.js')
                     page.add_script_tag(path=ROOT/'frontend/js/studio-dates.js')
                     page.add_script_tag(path=ROOT/'frontend/js/studio-autosave.js')
+                    page.add_script_tag(path=str(ROOT/'frontend/js/reader-file-activity.js'))
                     page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
