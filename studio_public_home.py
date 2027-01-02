@@ -182,7 +182,7 @@ def home_assets():
 def garden_script():
     """The greenhouse artwork, fetched only after the light homepage is ready."""
     return fingerprint(compose_studio_page(ROOT, '\n;\n'.join(
-        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-art.js', 'greenhouse-scene.js', 'home-practice.js', 'home-gardens.js', 'home-swipe.js'))))
+        '<!-- STUDIO_INCLUDE:frontend/js/'+name+' -->' for name in ('garden-growth.js', 'garden-art.js', 'greenhouse-scene.js', 'home-practice.js', 'home-gardens.js', 'home-swipe.js'))))
 
 
 def home_template():
