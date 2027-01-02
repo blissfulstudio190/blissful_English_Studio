@@ -271,7 +271,15 @@ def fill_next(failed):
     """Read one batch. False when nothing is left to do now; None when the service should rest first."""
     day = context.now().date().isoformat()
     with context.db() as c:
-        if not enabled() or not paid.allowed(c, 'claude', day):
+        if not enabled():
+            return False
+        if not paid.allowed(c, 'claude', day):
+            # A monthly limit is not a terminal queue state. Resume after reset
+            # without another publication or a restart, using the existing worker wait.
+            if settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE:
+                import studio_content_questions as questions
+                questions.log_coverage(c, 'budget_limited')
+                return None
             return False
         post, idents = next_cuts(c)
         if not post:

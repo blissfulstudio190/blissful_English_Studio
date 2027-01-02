@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from types import SimpleNamespace
 from studio_content_questions import (bank_rows, claim_next, clean_bank, finish, generate_next,
-                                      passage_sources, schema, source_key, teacher_change)
+                                      generation_coverage, passage_sources, schema, source_key, teacher_change)
 
 
 SOURCE='Nine judges sit around one big table.'
@@ -94,6 +94,30 @@ class ContentQuestionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             teacher_change(self.c,'post',self.post,dict(action='regenerate_post',passages=snapshot()))
 
+    def test_coverage_counts_only_current_public_sources(self):
+        job,_=claim_next(self.c,1)
+        finish(self.c,job,fixture(),2)
+        for ident,payload in (
+            ('pdf',dict(published=True,pdf_study=dict(cuts=[
+                dict(id='pdf1',text='A quiet morning began with tea.'),
+                dict(id='pdf2',text='Read this.',activity='read'),
+                dict(id='pdf3',text=''),
+                dict(text='Missing identifier.')]))),
+            ('text',dict(published=True,content='They read a book.')),
+            ('empty',dict(published=True,content='한글만 있습니다.')),
+            ('private',dict(published=False,content='Private passage.')),
+        ):
+            self.c.execute("INSERT INTO studio_items VALUES(?,'daily_marketing','public_marketing',?,1)",
+                           (ident,json.dumps(payload)))
+        counts=generation_coverage(self.c)
+        self.assertEqual(counts,dict(public_posts=4,eligible_posts=3,eligible_passages=4,
+            ready=1,pending=3,running=0,failed=0,excluded_no_source=2,
+            excluded_read_only=1,excluded_other=1))
+        self.post['slides'][0]['text']='Changed passage.'
+        self.c.execute("UPDATE studio_items SET payload=? WHERE id='post'",(json.dumps(self.post),))
+        self.assertEqual(generation_coverage(self.c)['ready'],0)
+        self.assertEqual(generation_coverage(self.c)['pending'],4)
+
     def test_private_and_provider_budget(self):
         self.post['published']=False;self.save()
         self.assertIsNone(claim_next(self.c,1)[0])
@@ -106,7 +130,7 @@ class ContentQuestionTests(unittest.TestCase):
             request_payload=lambda instructions,content,note:dict(content=content),
             send=lambda payload,day:calls.append(payload) or {'notes':[fixture()]},
             answered_notes=lambda response:response['notes'],report=lambda *a:None)
-        self.assertFalse(generate_next(context,SimpleNamespace(allowed=lambda *a:False),transport))
+        self.assertIsNone(generate_next(context,SimpleNamespace(allowed=lambda *a:False),transport))
         self.assertEqual(calls,[])
         self.assertTrue(generate_next(context,SimpleNamespace(allowed=lambda *a:True),transport))
         self.assertEqual(json.loads(calls[0]['content'][0]['text']),{'passage':SOURCE})
