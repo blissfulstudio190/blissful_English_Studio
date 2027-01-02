@@ -14,6 +14,7 @@ from studio_garden_messages import manage_water_messages, message_order, water_m
 from studio_friend_directory import profile
 from studio_daily_question import party
 from studio_garden_comments import comment_count, encouragement_count
+from studio_garden_water_history import cycle_scope
 from studio_http import private_json
 from studio_items import StudioActionError
 from studio_request_context import body, error, review_request
@@ -151,13 +152,14 @@ def register_routes(app):
                 elif activity not in ('read','listen','shadow') or not isinstance(item,str) or not re.fullmatch(r'[a-f0-9]{64}',item): return error('Invalid learning activity.')
                 else: awarded=award_garden_activity(c,owner,day,activity,item)
             progress=garden_progress(c,owner,day,persist=True)
-            progress.update(care(c,owner,day,owner))
-            progress['visitors']=c.execute('SELECT COUNT(*) FROM garden_water WHERE owner=? AND day=? AND visitor<>?',(owner,day,owner)).fetchone()[0]
+            scope=cycle_scope(c,owner,progress['master_count'],progress['master_count'])
+            progress.update(care(c,owner,day,owner,scope))
+            progress['visitors']=c.execute('SELECT COUNT(*) FROM garden_water w WHERE w.owner=:owner AND w.day=:day AND w.visitor<>:owner AND '+scope.clause('w.owner','w.day','w.visitor'),dict(owner=owner,day=day,**scope.params())).fetchone()[0]
             progress['seeds']=garden_seeds(c,owner,progress)
             progress['layouts']=garden_layouts(c,owner)
             progress['look']=garden_look(c,owner)
             progress['writing_sky']=own_sky(c,owner,day)
             mine=profile(c,owner)
-            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),encouragements=encouragement_count(c,owner,owner),party=party(c,owner,day))
+            progress.update(audience=mine['audience'],code=mine['code'],comments=comment_count(c,owner,owner),encouragements=encouragement_count(c,owner,owner,scope),party=party(c,owner,day))
             c.commit()
             return private_json(awarded=awarded,gain=garden_gain(c,owner,before,food=awarded),**progress)
