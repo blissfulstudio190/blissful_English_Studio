@@ -19,7 +19,7 @@ STUDIO_DATES = (Path(__file__).resolve().parents[1] / 'frontend/js/studio-dates.
 
 
 def checkout_rules(js):
-    workspace=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
+    workspace=(Path(__file__).resolve().parents[1]/'frontend/js/trial-booking.js').read_text()
     return (js[js.index('function studentPassOrders('):js.index('const paymentNoticeSeen=')]+
             js[js.index('function tossEnabled('):js.index('function renderCheckoutExistingBankOrder(')]+
             js[js.index('function trialNeedsPhone('):js.index('function defaultCheckoutPaymentMethod(')]+
@@ -656,9 +656,9 @@ class BrowserSignup(unittest.TestCase):
             return source[source.index(start):source.index(end, source.index(start))]
         booking = fragment('booking-and-account.js', 'function renderCal(){', 'let slotWatchMode=')
         manual = fragment('rich-text.js', 'function renderManualCalendar(){', 'function renderManualDurations(')
-        holidays = fragment('workspace-and-students.js', 'function holidayName(', 'function areaName(')
-        teacher = fragment('workspace-and-students.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
-        attendance = fragment('workspace-and-students.js', 'const ATTENDANCE=', 'async function markStudentAttendance(')
+        holidays = fragment('teacher-booking-actions.js', 'function holidayName(', 'function areaName(')
+        teacher = fragment('teacher-calendar-workspace.js', 'function drawAdminCalendar(){', 'async function openCalendarNote(')
+        attendance = fragment('teacher-booking-actions.js', 'const ATTENDANCE=', 'async function markStudentAttendance(')
         with sync_playwright() as pw, pw.chromium.launch() as browser:
             page = browser.new_page(timezone_id='America/Toronto')
             page.clock.set_fixed_time('2028-02-27T16:00:00Z')  # Feb 28 in Seoul
@@ -846,7 +846,7 @@ class BrowserSignup(unittest.TestCase):
         styles=''.join(re.findall(r'<style(?:\s[^>]*)?>[\s\S]*?</style>',source))
         teacher=re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>',source).group(0)
         student=re.search(r'<section[^>]+id="profileNotifications"[\s\S]*?</form>[\s\S]*?</section>\s*</section>',source).group(0)
-        runtime=(ROOT/'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
+        runtime=(ROOT/'frontend/js/lesson-questions.js').read_text(encoding='utf-8')
         runtime=runtime[runtime.index('const teacherNoticeKinds='):runtime.index('function openTeacherMessageLink()')]
         shared=(ROOT/'frontend/js/preferences-and-pwa.js').read_text(encoding='utf-8')
         shared=shared[shared.index('function isStudioNativeApp()'):shared.index('async function updatePushDeviceStatus()')]
@@ -929,7 +929,7 @@ class BrowserSignup(unittest.TestCase):
         import re
         from studio_page import ROOT, load_studio_page
         panel = re.search(r'<details id="teacherQaPrefs"[\s\S]*?</form>\s*</details>', load_studio_page()).group()
-        js = (ROOT / 'frontend/js/messages-and-startup.js').read_text(encoding='utf-8')
+        js = (ROOT / 'frontend/js/lesson-questions.js').read_text(encoding='utf-8')
         js = js[js.index('const teacherNoticeKinds='):js.index('function openTeacherMessageLink()')]
         harness = """
         const $ = s => document.querySelector(s);
@@ -3240,7 +3240,7 @@ class StudentLanding(unittest.TestCase):
 
 class ProfileHistory(unittest.TestCase):
     def test_compact_orders_and_pager_controls(self):
-        source=(Path(__file__).resolve().parents[1]/'frontend/js/workspace-and-students.js').read_text()
+        source=(Path(__file__).resolve().parents[1]/'frontend/js/student-directory.js').read_text()
         js=(Path(__file__).resolve().parents[1]/'frontend/js/booking-and-account.js').read_text()
         orders=js[js.index('function pendingCardOrder('):js.index('function activeCardOrder(')]
         orders+=js[js.index('function orderPasses('):js.index('// Payment splits a combined order')]
