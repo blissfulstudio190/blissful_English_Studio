@@ -93,12 +93,12 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
  }
  const groupIds=new Set(groups.map(g=>g.id));
  const key=t=>groupIds.has(t.group_id)?t.group_id:'';
- for(const g of [...groups,{id:'',name:'Ungrouped',color:'#a6a6a6'}]){
+ for(const g of [...groups,{id:'',name:'Ungrouped'}]){
   const allPending=pending.filter(t=>key(t)===g.id),allDone=completed.filter(t=>key(t)===g.id);
   const active=allPending.filter(visible),done=allDone.filter(visible),missed=expired.filter(t=>key(t)===g.id&&visible(t));
   const doneCount=history?.[g.id]?.count??allDone.length;
   const previous=[...list.querySelectorAll('.task-group')].find(el=>el.dataset.groupId===g.id);
-  const section=make('section','task-group');section.dataset.groupId=g.id;section.style.setProperty('--task-group-color',/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#a6a6a6');
+  const section=make('section','task-group');section.dataset.groupId=g.id;if(g.id)section.style.setProperty('--task-group-color',/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#a6a6a6');
   const disclosure=make('details','task-group-body'),header=make('div','task-group-header');
   const summary=make('summary','task-group-summary');
   const icon=make('span','task-group-icon');icon.dataset.actionIcon=g.id?'folder':'todo';icon.setAttribute('aria-hidden','true');
@@ -157,7 +157,7 @@ function openTaskGroupEditor(group=null){
 }
 // Keep auto colors as the default. Each active state gets its own visible inset stripe.
 function paintTaskRowColor(row){
- const custom=row.dataset.customColor,active=!['complete','expired'].includes(row.dataset.taskTone),stripes=[];
+ const custom=row.dataset.taskTone==='expired'?null:row.dataset.customColor,active=!['complete','expired'].includes(row.dataset.taskTone),stripes=[];
  if(active){if(row.classList.contains('task-today'))stripes.push('#66a36b');if(row.dataset.important==='true')stripes.push('#b18432');if(row.dataset.urgent==='true')stripes.push('#ad4450')}
  row.style.backgroundColor=custom?`color-mix(in srgb, ${custom} 20%, white)`:'';
  if(custom)stripes.push(custom);

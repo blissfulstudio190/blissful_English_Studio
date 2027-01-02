@@ -8449,11 +8449,23 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 important.click()
                 expect(row).to_have_attribute('data-task-tone','normal')
                 expect(row.locator('[data-task-priority][aria-pressed=true]')).to_have_count(0)
+                options=page.locator('#learningTaskDeadlineControl>summary')
+                expect(page.locator('#learningTaskUrgent')).to_be_hidden()
+                expect(page.locator('#learningTaskImportant')).to_be_hidden()
+                options.click()
                 for name in ('Urgent','Important'):
                     checkbox=page.locator('#learningTask'+name)
                     checkbox.check()
                     expect(checkbox).to_be_checked()
+                    self.assertGreaterEqual(checkbox.locator('..').bounding_box()['height'],44)
+                options.click()
+                expect(options).to_have_css('border-top-color','rgb(154, 124, 201)')
+                options.click()
+                for name in ('Urgent','Important'):
+                    checkbox=page.locator('#learningTask'+name)
+                    expect(checkbox).to_be_checked()
                     checkbox.uncheck()
+                options.click()
                 for width, height in ((320, 740), (390, 844), (844, 360), (1280, 800)):
                     page.set_viewport_size({'width': width, 'height': height})
                     expect(row).to_have_css('background-color','rgb(242, 236, 250)')
@@ -8462,7 +8474,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         'el=>el.scrollWidth<=el.clientWidth+2'))
                     if width != 1280:
                         for control in page.locator(
-                            '#learningTaskText,#learningTaskForm>button,.task-flag,'
+                            '#learningTaskText,#learningTaskForm>button,'
                             '.task-label,.task-actions>button,#learningTaskDeadlineControl>summary'
                         ).all():
                             if not control.is_visible(): continue
@@ -8507,6 +8519,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             }
                             """+painter+"paintLearningTasks(items,groups);")
                         eng = page.locator('[data-group-id="eng"]')
+                        ungrouped=page.locator('[data-group-id=""]')
+                        expect(ungrouped.locator('.task-group-summary')).to_have_css('background-color','rgba(0, 0, 0, 0)')
+                        expect(ungrouped.locator('.task-group-icon')).to_have_css('background-color','rgba(0, 0, 0, 0)')
+                        expect(eng.locator('.task-group-icon')).to_have_css('background-color','rgb(168, 187, 163)')
                         expect(eng.locator('.task-group-count')).to_have_text('1 / 2')
                         expect(page.locator('#learningTaskDisclosure>summary')).to_have_text('To-do List')
                         expect(page.locator('#learningTaskCount')).to_have_count(0)

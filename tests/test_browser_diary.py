@@ -955,7 +955,7 @@ class BrowserDiary(unittest.TestCase):
                     """+painter)
                     page.evaluate("""()=>paintLearningTasks([{id:'1',text:'An exceptionally long task '+ 'word'.repeat(35),done:false,urgent:true,important:true},{id:'2',text:'Read one page',done:true}])""")
                     result=page.evaluate("""()=>{
-                        const form=document.querySelector('#learningTaskForm'),row=document.querySelector('.task-row'),label=row.querySelector('label'),actions=row.querySelector('.task-actions'),input=form.querySelector('input'),add=form.querySelector('button');
+                        const form=document.querySelector('#learningTaskForm'),row=document.querySelector('.task-row'),label=row.querySelector('label'),actions=row.querySelector('.task-actions'),input=form.querySelector('input'),add=form.querySelector('button[type=submit]');
                         return {fits:form.scrollWidth<=form.clientWidth+1&&row.scrollWidth<=row.clientWidth+1,grouped:label.getBoundingClientRect().bottom<=actions.getBoundingClientRect().top+1||label.getBoundingClientRect().right<=actions.getBoundingClientRect().left+1,addCompact:add.getBoundingClientRect().width<input.getBoundingClientRect().width,checkbox:label.querySelector('input').getBoundingClientRect().width}
                     }""")
                     self.assertTrue(result['fits'],(width,result))
@@ -968,8 +968,15 @@ class BrowserDiary(unittest.TestCase):
                     }'''),width)
                     self.assertGreaterEqual(result['checkbox'],16)
                     expect(page.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
+                    expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_hidden()
+                    expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_hidden()
+                    expect(page.locator('#learningTaskForm>button')).to_have_count(1)
+                    options=page.locator('#learningTaskDeadlineControl>summary')
+                    expect(options).to_be_visible()
+                    options.click()
                     expect(page.locator('#learningTaskForm').get_by_label('Urgent',exact=True)).to_be_visible()
                     expect(page.locator('#learningTaskForm').get_by_label('Important',exact=True)).to_be_visible()
+                    options.click()
                     # Overall disclosure hides all groups; completion is scoped only to each subgroup.
                     heading=page.locator('#learningTaskDisclosure>summary')
                     height=page.locator('#learningTasks').bounding_box()['height']
@@ -1850,7 +1857,7 @@ class BrowserDiary(unittest.TestCase):
                     function button(t,c,fn){const e=make('button',c,t);e.type='button';e.onclick=fn;return e}
                     let items=[{id:'1',text:'Urgent task',urgent:true,deadline:'2026-12-17'},
                         {id:'2',text:'Important task',important:true,deadline:'2026-12-19'},
-                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Expired task',done:false,expired:true,deadline:'2026-12-16'}];
+                        {id:'3',text:'Manual task',done:true},{id:'4',text:'Expired task',done:false,expired:true,color:'#f000f0',deadline:'2026-12-16'}];
                     async function changeLearningTask(data){const item=items.find(t=>t.id===data.id);Object.assign(item,data);if(data.action==='reopen'){item.done=false;item.expired=false}paintLearningTasks(items);return true}
                 """+painter+"paintLearningTasks(items);")
                 expect(page.locator('.task-row:visible')).to_have_count(2)
@@ -1866,7 +1873,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(expired.locator('.task-row')).to_be_hidden()
                 expired.locator('summary').click()
                 expect(page.locator('.task-row:visible')).to_have_count(4)
-                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('expired','rgb(240, 241, 243)')]:
+                for tone,color in [('urgent','rgb(255, 243, 242)'),('important','rgb(255, 247, 227)'),('complete','rgb(237, 244, 255)'),('expired','rgb(242, 242, 242)')]:
                     expect(page.locator('[data-task-tone="'+tone+'"]')).to_have_css('background-color',color)
                 expect(page.locator('[data-task-tone="urgent"] .task-deadline')).to_contain_text('Overdue')
                 expect(page.locator('[data-task-tone="expired"] .task-deadline')).to_contain_text('Expired')
@@ -1877,6 +1884,9 @@ class BrowserDiary(unittest.TestCase):
                 archived.get_by_role('button',name='Reopen').click()
                 expect(page.locator('[data-task-tone="expired"]')).to_have_count(0)
                 expect(expired).to_have_count(0)
+                restored=page.locator('[data-task-id="4"]')
+                expect(restored).to_have_attribute('data-custom-color','#f000f0')
+                self.assertIn('rgb(240, 0, 240)',restored.evaluate('e=>getComputedStyle(e).boxShadow'))
                 expect(complete.locator('.task-row')).to_be_visible()
                 expect(page.locator('.task-group-count')).to_have_text('1 / 4')
 
