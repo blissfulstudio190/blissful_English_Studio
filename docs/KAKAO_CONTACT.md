@@ -1,16 +1,40 @@
 # KakaoTalk consultation adapter (disabled by default)
 
-The Kakao channel is an extra public entry point for the **existing** Studio contact assistant. It does not create a second model, add a new spending limit, link Kakao IDs to students, send invoices, book classes, or reveal account information. Every question is an independent guest enquiry; teacher Customer Centre records show a [카카오톡] title and source. The existing provider approval, guest daily quota, studio daily quota, monthly spending controls and published studio knowledge are reused. No customer identifiers, callback tokens, or auth headers are passed to the provider.
+The Kakao channel (@blissfulstudio) is an extra public entry point for the **existing** Studio contact assistant. It adds no second model, knowledge base or spending limit, and it never links Kakao IDs to students, sends invoices, books classes or reveals account information. Provider approval, the guest and studio daily quotas, monthly spending controls and published studio knowledge are the website's own. No customer identifiers, callback URLs or auth headers reach the provider.
 
-## Setup (operator action required)
-1. Review the studio privacy notice for external AI processing in Kakao, and make the welcome block clearly explain this. Explicitly prompt: `AI 문의: 질문` or `AI question: question`. The adapter will not forward other messages. Ask visitors not to send personal or payment information. The basic identifier filter is not comprehensive.
-2. In Kakao Chatbot Manager, connect a bot to the existing channel, configure a public enquiry block and request/enable Callback according to the official [callback guide](https://kakaobusiness.gitbook.io/main/tool/chatbot/skill_guide/ai_chatbot_callback_guide). Configure the callback waiting message and a website/manual help menu. Use the website for authenticated account help, real-time booking, and the teacher's direct replies.
-3. Register the skill POST URL: `https://blissful-english-studio.com/api/studio/contact/kakao`. Add custom headers `X-Booking-Request: 1` and `X-Blissful-Kakao-Key: <random server secret>` per the [skill guide](https://kakaobusiness.gitbook.io/main/tool/chatbot/skill_guide/make_skill). Keep the secret out of URLs, logs, Git and chat.
-4. In Render, configure `KAKAO_CONTACT_SECRET` (at least 32 random characters), `KAKAO_CONTACT_BOT_ID` (actual bot ID), and `KAKAO_CONTACT_CALLBACK_HOST` (exact actual callback host, verified against Kakao's official service; must be a subdomain of kakao.com or kakao.co.kr, no wildcard). Verify the actual URL from the authorized Kakao payload before configuring; do not guess it. Existing `CONTACT_AI_APPROVED` and provider credentials must be approved. No real provider call is made by tests.
-5. Only after operator approval and full CI, set `KAKAO_CONTACT_ENABLED=1`. Exercise a real approved callback with synthetic public questions. Test unconsented, private-account, bad key, invalid callback host, failed provider, and manual handoff. Confirm records in teacher Customer Centre and verify Claude usage. Kakao's test tokens may not accept a callback; verify against a controlled live channel as documented by Kakao.
-6. Rollback: unset `KAKAO_CONTACT_ENABLED` and disconnect the skill. Existing web contact, orders, passes and saved enquiries are unaffected.
+## What a customer sees
 
-## Limits / follow-up
-- Two callback workers per server process, with no extra waiting queue; a restart can interrupt a pending request. A pending/failed delivery is not proof that a user saw a reply. The callback hash prevents duplicate AI charges for the same retained request, rather than storing the callback URL. A callback is attempted once, and delivery is marked sent only if Kakao reports SUCCESS.
-- Teacher list records are independent guest enquiries, not synchronized multi-turn Kakao threads. A teacher reply is not automatically pushed back into Kakao (no indefinite callback tokens); users are directed to the website for authenticated follow-up. No booking mutation or private student-data linkage until a separate verified identity workflow is implemented and approved.
-- The code is off by default. No channel admin login, deployment, live callback verification, external charge or modification to privacy terms is performed by this change.
+| Message | Response | External AI | Callback |
+| --- | --- | --- | --- |
+| A frequent question from the website (label or full wording, Korean or English) | The website's fixed answer, at once | No | No |
+| A request for a person (`상담원`, `talk to a human`, …) | `상담 연결` button to Karen's one-to-one chat | No | No |
+| Any other question | Privacy notice with a one-tap `동의하고 AI에게 질문` / `Agree, ask AI` button | No | No |
+| `AI 문의: 질문` / `AI question: question` (typed or tapped) | Waiting message, then the assistant's answer | Yes | Yes |
+| Own bookings, payments or passes | Directed to sign in on the website, or to Karen | Topic only | Yes |
+
+Every message carries `상담 연결` and a website Customer Centre button. Text containing an email address or phone number is never sent or offered for sending; this basic filter is not comprehensive. AI enquiries appear in the teacher Customer Centre titled [카카오톡]. Fixed answers and requests for a person are not recorded there; the conversation with Karen stays in the Kakao channel.
+
+## Setup (channel owner)
+
+Checked against the official [callback](https://kakaobusiness.gitbook.io/main/tool/chatbot/skill_guide/ai_chatbot_callback_guide), [skill](https://kakaobusiness.gitbook.io/main/tool/chatbot/skill_guide/make_skill) and [plugin](https://kakaobusiness.gitbook.io/main/tool/chatbot/main_notions/plugin) guides on 2027-01-02. The callback guide describes a switch on each block and no approval step. If the console asks for approval, apply there.
+
+1. **Channel manager:** keep 1:1 채팅 on. `상담 연결` works only with it.
+2. **Chatbot manager → 설정:** create a Kakao channel chatbot, select @blissfulstudio as the 운영 채널 and copy the 봇 ID. A list-menu `상담 연결` also needs a 개발 채널 with 1:1 채팅 on.
+3. **Render (`blissful_English`):** set `KAKAO_CONTACT_SECRET` (at least 32 random characters), `KAKAO_CONTACT_BOT_ID` and `KAKAO_CONTACT_ENABLED=1`. Leave `KAKAO_CONTACT_CALLBACK_HOST` unset for now: fixed answers and handoff work without it, and AI questions offer Karen instead.
+4. **스킬 → 생성:** URL `https://blissful-english-studio.com/api/studio/contact/kakao`, with headers `X-Booking-Request: 1` and `X-Blissful-Kakao-Key: <KAKAO_CONTACT_SECRET>`. Keep the secret out of URLs, logs, Git and chat.
+5. **폴백 블록:** select the skill, set the response to 스킬데이터, and under 더보기(…) → Callback 설정 turn callback on with a waiting message. If the fallback block offers no callback, add a block for `AI 문의` / `AI question` with the same skill and callback on, and keep the skill on the fallback block too.
+6. **웰컴 블록:** greet in Korean and English, say that AI questions go to an external AI, and add a `상담 연결` button.
+7. **배포:** nothing reaches the live channel before the first deployment.
+8. Send `AI 문의: 수강료가 얼마예요?` in the live channel. Render logs `Kakao callback not accepted, hostname: …`. Confirm that it is a kakao.com or kakao.co.kr host, set it as `KAKAO_CONTACT_CALLBACK_HOST`, and ask again.
+
+Then verify in the live channel, with synthetic questions: a Korean and an English AI answer, a fixed answer, an account question, a phone number (must not be sent), `상담원`, and a closed or exhausted assistant. Check the records in the teacher Customer Centre (`kakao_delivery: sent`) and the Claude usage. Passing tests are not proof of delivery: they mock Kakao and the provider.
+
+**Rollback:** unset `KAKAO_CONTACT_ENABLED` and remove the skill from the blocks. Website contact, orders, passes and saved enquiries are unaffected.
+
+## Limits
+
+- Skills must respond within five seconds; a callback URL works once, for five minutes. The adapter waits two seconds before calling back, because Kakao rejects a callback that arrives before it has processed the first response.
+- Two callback workers per server process and no waiting queue. A restart can interrupt a pending request. A pending or failed delivery is not proof that a customer saw a reply; it is marked sent only if Kakao reports SUCCESS, and is never resent.
+- A retried request keeps waiting for the first answer, without a second AI charge. Only the hash of the callback URL is stored.
+- Each question is independent; there is no multi-turn memory. A teacher's reply in the Customer Centre is not pushed to Kakao, so Karen answers Kakao customers in the channel's own chat.
+- Account linking and booking changes need a separate verified identity workflow.

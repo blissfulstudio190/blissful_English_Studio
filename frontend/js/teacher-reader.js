@@ -242,15 +242,15 @@
  focus.id='readerFocusToggle';paintStudyFocusButton(focus,false);
  document.addEventListener('keydown',e=>{
   if(!visible()||e.defaultPrevented||!['Escape','Tab'].includes(e.key)||document.querySelector('dialog[open]'))return;
-  if(selectedRange&&!selectionActions.hidden){
+  if(selectedRange){
    if(e.key==='Tab'&&selectionActions.contains(e.target))selectionTabEntered=true;
    if(e.key==='Escape'){
     e.preventDefault();
-    if(selectionActions.contains(e.target))(pdfPane.hidden?paper:pdfPane).focus({preventScroll:true});
+    if(documentTools.contains(e.target))(pdfPane.hidden?paper:pdfPane).focus({preventScroll:true});
     resetSelectionActions();return;
    }
    if(e.key==='Tab'&&!e.shiftKey&&!selectionTabEntered&&!selectionActions.contains(e.target)&&(e.target===document.body||paper.contains(e.target)||pdfPane.contains(e.target))){
-    e.preventDefault();selectionActions.querySelector('button:enabled:not([hidden])')?.focus({preventScroll:true});return;
+    e.preventDefault();const target=documentTools.open?selectionActions.querySelector('button:enabled:not([hidden])'):documentTools.querySelector('summary');target?.focus({preventScroll:true});return;
    }
   }
   if(e.key==='Escape'&&!shadowHost.hidden&&shadowHost.contains(e.target)){e.preventDefault();shadowHost.firstElementChild?.requestClose();return}
@@ -362,7 +362,8 @@
  anchorStudyDisclosure(documentTools,documentToolFields);
  const fileActions=make('div','reader-file-actions');
  const docBar=root.querySelector('.reader-paper-tools'),docBarAnchor=document.createComment('reader document toolbar');docBar.before(docBarAnchor);docBar.prepend(findToggle);
- const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);
+ const viewActions=root.querySelector('.reader-view-actions'),selectionActions=$r('readerSelectionActions');viewActions.before(bookmarkButton,documentTools);documentToolFields.prepend(selectionActions);
+ const documentToolsAnchor=document.createComment('reader document tools');documentTools.before(documentToolsAnchor);
  const quickStrip=make('div','reader-quick-tools');quickStrip.hidden=true;bookmarkButton.before(quickStrip);
  function syncReaderSidebar(mode){
   const phone=compactStudyMedia.matches;
@@ -381,7 +382,7 @@
    advancedLayout.open=false;advancedLayout.hidden=true;documentToolFields.append(viewActions,advancedFields);
   }else{
    advancedLayout.hidden=false;advancedLayout.append(advancedFields);layoutTools.append(advancedLayout);
-   documentTools.after(viewActions);
+   documentToolsAnchor.after(viewActions);
   }
   documentTools.hidden=!compact;quickToolbar?.refresh();
  }
@@ -443,13 +444,6 @@
   controls.classList.toggle('reader-grouped-dock',inHeader);
   const wide=inHeader&&width>=1100;
   root.classList.toggle('reader-wide-header',wide);
-  // The selection tools have one place on every screen: over the top right of the page.
-  const target=$r('readerAnnotations');
-  if(selectionActions.nextElementSibling!==target){
-   const focused=selectionActions.contains(document.activeElement)?document.activeElement:null;
-   target.before(selectionActions);
-   focused?.focus({preventScroll:true});
-  }
   root.style.setProperty('--reader-layout-zoom',String(shown&&root.currentCSSZoom||1));
   // Keep focus immediately after playback settings. Portrait phones put progress
   // on its own row and hide the toolbar extras when collapsed.
@@ -496,6 +490,14 @@
   root.classList.toggle('reader-mobile-collapsed',collapsed);
   // Keep the same live toggle outside overflow, including while the toolbar is collapsed.
   const corner=collapsed?hero:fileActions;
+  // Keep the existing document menu directly reachable even with the phone dock collapsed.
+  const menuHost=collapsed?hero:documentToolsAnchor.parentElement;
+  if(documentTools.parentElement!==menuHost){
+   const focused=documentTools.contains(document.activeElement)?document.activeElement:null;
+   documentTools.open=false;
+   if(collapsed)hero.append(documentTools);else documentToolsAnchor.after(documentTools);
+   focused?.focus({preventScroll:true});
+  }
   if(shadowToggle.parentElement!==corner){
    const focused=document.activeElement===shadowToggle;
    if(collapsed)hero.append(shadowToggle);else fileActions.prepend(shadowToggle);
@@ -504,7 +506,7 @@
   mobileExpand.hidden=!mobile;syncFocusPlacement();
   mobileExpand.setAttribute('aria-expanded',String(mobileControlsExpanded));
   studyIcon(mobileExpand,'chevron-down',mobileControlsExpanded?'도구 모음 접기':'도구 모음 펼치기');
-  if(collapsed){playerDisclosure.open=false;documentTools.open=false;}
+  if(collapsed)playerDisclosure.open=false;
  }
  function syncCompactReader(){
   const mode=studyLayoutMode(root);
@@ -1727,11 +1729,11 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  // What was just read can begin today's diary: the document's title and the chosen words.
  beginJournal.id='readerSelectionJournal';beginJournal.title='이 문장으로 일기 쓰기';beginJournal.setAttribute('aria-label',beginJournal.title);
  selectionShadow.before(beginJournal);beginJournal.append(teacherActionIcon('edit'));notebookCaption(beginJournal,'journal');
- let selectionTabEntered=false;
+ let selectionTabEntered=false,selectionToolsRequested=false;
  // The toolbar stays in the document flow. Closing a selection must not discard
  // the independent source ranges used by the highlighter.
  function paintSelectionActions(){
-  selectionActions.hidden=!pages.length;
+  selectionActions.hidden=!pages.length||!selectedRange||!selectionToolsRequested||!documentTools.open;
   const allowed=!!pages.length&&canUseVocabulary()&&!window.studioStudentPreview;
   const ready=!!selectedRange;
   for(const control of [saveVocab,saveMistake,saveScrap])control.hidden=!allowed;
@@ -1741,8 +1743,6 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   dictionary.disabled=!ready||selectedText.length>200;
   selectionShadow.disabled=!ready;
   beginJournal.hidden=!allowed||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
-  if(!ready)selectionActions.classList.remove('reader-selection-room');
-  else placeSelectionActions();
  }
  // The chosen words in either view, found by source position rather than by highlight.
  function selectedWords(){
@@ -1753,36 +1753,24 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
    const p=pages[word.dataset.section];return p&&chosen(p.page,p.sourceOffset+Number(word.dataset.offset),word.textContent.length);
   });
  }
- // The tools unfold over the top right corner of the page, directly below the
- // toolbar, so the text stays still. Make room only when they would hide the
- // selected words or an open panel.
- function placeSelectionActions(){
-  if(selectionActions.classList.contains('reader-selection-room'))return;
-  root.style.setProperty('--reader-selection-top',(hero.contains(controls)?hero:controls).offsetHeight+'px');
-  root.style.setProperty('--reader-selection-height',selectionActions.offsetHeight+'px');
-  const bar=selectionActions.getBoundingClientRect();
-  const covered=selectedWords().some(word=>{
-   const r=word.getBoundingClientRect();return r.width&&r.bottom>bar.top&&r.top<bar.bottom&&r.right>bar.left&&r.left<bar.right;
-  });
-  selectionActions.classList.toggle('reader-selection-room',covered||!$r('readerAnnotations').hidden||!$r('readerShadowPanel').hidden);
- }
+ // Keep the selected source range when the user explicitly opens the tools.
  function resetSelectionActions(){
-  selectedText='';selectedRange=null;selectionTabEntered=false;
+  if(selectedRange)documentTools.open=false;
+  selectedText='';selectedRange=null;selectionTabEntered=false;selectionToolsRequested=false;
   paintSelectionActions();
  }
- let selectionPress=false,wordPress=null;
- root.addEventListener('pointerdown',event=>{
-  const onTools=selectionActions.contains(event.target);
-  // The second tap of a double tap belongs to the word, not to tools that unfolded under the finger.
-  const again=onTools&&wordPress&&event.timeStamp-wordPress.time<500&&Math.hypot(event.clientX-wordPress.x,event.clientY-wordPress.y)<30;
-  selectionPress=onTools&&!again;
-  if(!onTools)wordPress={time:event.timeStamp,x:event.clientX,y:event.clientY};
-  if(onTools){
-   if(event.pointerType==='mouse'||!selectionPress)event.preventDefault();
-  }else if(selectedRange)resetSelectionActions();
+ documentTools.querySelector('summary').addEventListener('click',()=>{selectionToolsRequested=!documentTools.open});
+ documentTools.addEventListener('toggle',()=>{if(!documentTools.open)selectionToolsRequested=false;paintSelectionActions()});
+ document.addEventListener('pointerdown',event=>{
+  if(!visible())return;
+  if(documentTools.contains(event.target)){
+   if(event.pointerType==='mouse'&&(selectionActions.contains(event.target)||event.target.closest('summary')===documentTools.querySelector('summary')))event.preventDefault();
+   return;
+  }
+  if(event.target===mobileExpand||mobileExpand.contains(event.target))return;
+  if(selectedRange)resetSelectionActions();
+  else if(documentTools.open&&!root.contains(event.target))documentTools.open=false;
  },true);
- // The tap that selects a word can end on tools that have just unfolded over it.
- selectionActions.addEventListener('click',event=>{if(event.detail&&!selectionPress){event.preventDefault();event.stopPropagation()}},true);
  selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
  function saveSelection(save){
   if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin(),{anchor:selectedWords()});
@@ -1802,7 +1790,8 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   const p=pages[section];
   selectedHighlightRanges=highlightRanges||(text&&p?[{page:p.page,start:p.sourceOffset+start,end:p.sourceOffset+end}]:[]);
   if(!text||editingLocked())return resetSelectionActions();
-  documentTools.open=false;
+  if(selectedRange?.start===start&&selectedRange?.end===end&&selectedRange?.section===section&&selectedText===text)return;
+  documentTools.open=false;selectionToolsRequested=false;
   selectedText=text;selectedRange={start,end,section};selectionTabEntered=false;
   paintSelectionActions();
  }
