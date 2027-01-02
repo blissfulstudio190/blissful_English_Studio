@@ -8,9 +8,33 @@ window.studioFriends=(()=>{
  const rpc=(action,data={})=>studioJsonRequest('friends',{action,...data},undefined,{noStore:true});
  let waterPopup,waterOwner;
  // The server keeps each visitor's turn, so a reload or another device never restarts the round.
- function showWaterMessage(d,plant,previousWilt,invite,share){
-  const hello=!d.mine&&d.journal?.hook&&qaIdentity().startsWith('student:')?StudioFlow.hello(d.journal,()=>{waterPopup?.close();journalLink(d).onclick()}):null;
-  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share,hello,previousWilt);
+ function showWaterMessage(d,plant,previousWilt,invite,share,code,onSent){
+  const form=d.water_added&&!d.mine&&code&&qaIdentity().startsWith('student:')?encouragementForm(code,onSent):null;
+  if(d.water_message&&plant)presentWaterMessage(plant,d.water_message,invite,share,form,previousWilt);
+ }
+ function encouragementForm(code,onSent){
+  const form=make('form','garden-encourage-form'),label=make('label','','직접 응원 쓰기'),
+   input=make('textarea'),said=make('p','tiny'),choices=make('div','garden-encourage-choices'),send=submitButton('응원 보내기','primary');
+  const identity=qaIdentity();input.rows=2;input.maxLength=500;input.placeholder='Keep growing!';label.append(input);
+  said.setAttribute('role','status');send.disabled=true;
+  const change=()=>{send.disabled=!input.value.trim()};
+  input.addEventListener('input',change);
+  for(const [en,ko] of [['Have a good day!','좋은 하루 보내세요'],['Keep going!','계속 힘내세요'],['You’re doing great!','잘하고 있어요']]){
+   const pick=button('','secondary',()=>{input.value=en;change();input.focus({preventScroll:true})});
+   const english=make('span','',en),korean=make('small','',ko);english.lang='en';korean.lang='ko';pick.append(english,korean);choices.append(pick)
+  }
+  form.append(choices,label,send,said);
+  form.onsubmit=async e=>{
+   e.preventDefault();if(send.disabled||identity!==qaIdentity()||!form.isConnected)return;
+   send.disabled=true;input.disabled=true;for(const b of choices.children)b.disabled=true;setStudioNotice(said);
+   try{
+    const result=await rpc('encourage',{code,text:input.value.trim()});
+    if(!form.isConnected||identity!==qaIdentity())return;
+    onSent?.(result);form.replaceChildren(said);setStudioNotice(said,'응원을 보냈어요.','success')
+   }catch(error){
+    if(form.isConnected&&identity===qaIdentity()){input.disabled=false;for(const b of choices.children)b.disabled=false;change();setStudioNotice(said,error.message,'error')}
+   }
+  };return form
  }
  // The usual sizes come from CSS. When a long message or enlarged text would need scrolling,
  // share the reduction between the picture and the words, and only as much as it takes.
@@ -52,18 +76,18 @@ window.studioFriends=(()=>{
   words.append(en,ko);
   if(invite)words.append(button('물주러 가기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();invite()}));
   if(share)words.append(button('스토리에 올리기','link garden-water-invite',e=>{e?.stopPropagation?.();popup.close();share()}));
-  if(hello){hello.onclick=e=>e.stopPropagation();words.append(hello);popup.classList.add('garden-water-hello')}
+  if(hello){hello.onclick=e=>e.stopPropagation();words.append(hello);popup.classList.add('garden-water-encouragement')}
   // Always an obvious way out. It stays last, so the message itself is what opens in focus.
   const close=button('','garden-water-close',e=>{e?.stopPropagation?.();popup.close()});
   close.setAttribute('aria-label','닫기');close.append(teacherActionIcon('close'));popup.autofocus=true;
   popup.append(scene,words,close);
-  popup.onclick=()=>popup.close();
-  popup.onkeydown=e=>{if(e.target.closest('button'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
+  popup.onclick=e=>{if(!hello||e.target===popup)popup.close()};
+  popup.onkeydown=e=>{if(e.target.closest('button,textarea,input,form'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();popup.close()}};
   showTemporaryDialog(popup);
   popup.focus({preventScroll:true});
   StudioGardenArt.recover(scene.firstElementChild,previousWilt);
   const fit=()=>fitWaterMessage(popup,ko);
-  fit();document.fonts?.ready.then(fit);addEventListener('resize',fit);
+  if(!hello){fit();document.fonts?.ready.then(fit);addEventListener('resize',fit)}
   waterPopup=popup;waterOwner=qaIdentity();
   // A message with a link waits for the reader. Tapping anywhere still closes it.
   const timeout=invite||share||hello?0:setTimeout(()=>popup.close(),4500);
@@ -105,11 +129,11 @@ window.studioFriends=(()=>{
  }
  const open=()=>{if(dialog.open)dialog.close();view('neighborsPage')};
  // The total, like hearts. On my own Greenhouse it opens the names.
- function received(d,cls,back=null,drop=true){
+ function received(d,cls,back=null,drop=true,open=null){
   if(!d.drops)return '';
   // A filled drop and the number, as a heart carries its count. Beside a watering button the button is the drop.
   const text=d.drops.toLocaleString();
-  const total=d.mine?button(text,cls,()=>void waterers(back)):make('span',cls,text);
+  const total=d.mine?button(text,cls,()=>open?open():void waterers(back)):make('span',cls,text);
   if(drop){const icon=teacherActionIcon('water-drop');icon.classList.add('water-drop-filled');total.prepend(icon)}
   if(!d.mine)total.setAttribute('role','img');
   total.setAttribute('aria-label','받은 물 '+d.drops+(d.mine?', 누가 줬는지 보기':''));
@@ -167,55 +191,63 @@ window.studioFriends=(()=>{
  }
  const emojiRow=studioComments.emojiRow;
  const onlyEmoji=text=>text.length<=16&&/^(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|[\u200d\ufe0f\s])+$/u.test(text);
- // Typing @ offers names. Only a picked name becomes a tag.
- function tagPicker(input,code,active){
-  const list=make('div','tag-list'),picked=new Map();let asked=0;
-  list.hidden=true;list.setAttribute('role','group');list.setAttribute('aria-label','태그할 회원');
-  const typed=()=>/(?:^|\s)@([^@\n]{0,24})$/.exec(input.value.slice(0,input.selectionStart));
-  const hide=()=>{asked++;list.hidden=true;list.replaceChildren()};
-  input.addEventListener('input',async()=>{
-   const match=typed(),turn=++asked;if(!match){hide();return}
-   try{
-    const {people}=await rpc('tag',{code,query:match[1]});if(turn!==asked||!active())return;
-    if(document.activeElement!==input)return;
-    list.replaceChildren(...people.map(p=>{
-     const pick=button('@'+p.name,'',()=>{
-      const now=typed(),end=input.selectionStart;if(!now)return;
-      input.setRangeText('@'+p.name+' ',end-now[1].length-1,end,'end');picked.set(p.name,p.code);hide();input.focus()
-     });pick.onpointerdown=e=>e.preventDefault();return pick
-    }));list.hidden=!people.length
-   }catch{if(turn===asked)hide()}
-  });
-  input.addEventListener('keydown',e=>{if(e.key==='Escape'&&!list.hidden){e.preventDefault();e.stopPropagation();hide()}});
-  return {list,tags:text=>[...picked].filter(([name])=>text.includes('@'+name)).map(([,key])=>key),pick(name,code){picked.set(name,code)},clear(){picked.clear();hide()}}
- }
- // The written text with its tags as links to those Greenhouses.
- function taggedText(text,tags=[]){
-  const out=make('p'),names=[...tags].sort((a,b)=>b.name.length-a.name.length);let rest=text;
-  while(rest){
-   const next=names.map(t=>({t,at:rest.indexOf('@'+t.name)})).filter(x=>x.at>=0).sort((a,b)=>a.at-b.at)[0];
-   if(!next){out.append(rest);break}
-   out.append(rest.slice(0,next.at),browsing()?button('@'+next.t.name,'link garden-tag',()=>void visit(next.t.code)):make('strong','garden-tag','@'+next.t.name));
-   rest=rest.slice(next.at+next.t.name.length+1)
-  }
-  return out
- }
- // The comments of one Greenhouse, in the site's own comments window. A visitor without an account gets none.
- function comments(d,code,current,write=!!d.can_water){
-  const identity=qaIdentity(),member=identity.startsWith('student:');
-  const ask=async(action,extra={})=>{
-   const r=await rpc(action,{code,...extra});
-   if(['comment','uncomment'].includes(action)&&d.mine)void refreshGarden();
-   return r.comments.map(c=>({...c,badge:c.owner?'작성자':''}))
+ // Water-linked messages are read here, not in a comment composer.
+ function encouragements(d,code,active,expanded=false){
+  const panel=make('details','garden-encouragements'),heading=make('summary'),
+   list=make('div','garden-encouragement-list'),said=make('p','tiny'),more=button('더 보기','secondary',()=>void load(false));
+  const title=make('strong','','받은 응원'),count=make('span','garden-encouragement-count');
+  heading.append(title,count);panel.append(heading,list,more,said);said.setAttribute('role','status');
+  const identity=qaIdentity(),current=()=>active()&&identity===qaIdentity()&&panel.isConnected;
+  let offset=0,busy=false,loaded=false;
+  const update=n=>{d.encouragements=n;count.textContent=n?String(n):''};
+  update(d.encouragements||0);more.hidden=true;
+  const row=item=>{
+   const entry=make('article','garden-encouragement-entry'),face=make('span','cmt-face'),copy=make('div'),head=make('div','friend-line'),name=make('strong','',item.name),date=make('time','',boardDate(item.created)),text=make('p','',item.text),actions=make('div','friend-line');
+   if(/^\/api\/friends\/comment-photo\?[\w=&-]+$/.test(item.photo||'')){
+    const img=make('img');img.src=item.photo;img.alt='';img.loading='lazy';img.onerror=()=>paintAvatar(face,null,item.name);face.append(img)
+   }else paintAvatar(face,null,item.name);
+   head.append(name,date);copy.append(head,text,actions);entry.append(face,copy);
+   if(item.can_delete)actions.append(button('삭제','link',async()=>{
+    if(!confirm('응원을 삭제할까요?'))return;
+    try{await rpc('uncomment',{code,id:item.id});if(current())void load(true)}catch(e){if(current())setStudioNotice(said,e.message,'error')}
+   }));
+   if(identity.startsWith('student:')&&!item.mine)actions.append(button('신고','link',()=>reportForm(actions,reason=>rpc('report',{code,id:item.id,reason}))));
+   if(!actions.childElementCount)actions.remove();
+   return entry
   };
-  return studioComments.create({
-   count:d.comments||0,active:()=>current()&&identity===qaIdentity(),toggleClass:'garden-post-comment',limit:500,
-   counted:n=>{d.comments=n},load:()=>ask('comments'),remove:item=>ask('uncomment',{id:item.id}),
-   ...(write?{add:(text,extra)=>ask('comment',{text,...extra}),tagging:(input,active)=>tagPicker(input,code,active)}:{}),
-   ...(member?{like:(item,on)=>ask('like',{id:item.id,on}),report:(anchor,item)=>reportForm(anchor,reason=>rpc('report',{code,id:item.id,reason}))}:{}),
-   ...(member&&d.mine?{pin:(item,on)=>ask('pin',{id:item.id,on})}:{}),
-   words:item=>taggedText(item.text,item.tags),visit:item=>item.code&&!item.mine&&browsing()?()=>void visit(item.code):null
-  })
+  function apply(result,reset=true){
+   if(reset){list.replaceChildren();offset=0}
+   update(result.count);offset+=result.items.length;
+   if(!offset)list.replaceChildren(make('p','tiny','아직 받은 응원이 없어요.'));
+   else list.append(...result.items.map(row));
+   more.hidden=!result.more;loaded=true
+  }
+  async function load(reset=true){
+   if(busy||!current())return;
+   busy=true;more.disabled=true;setStudioNotice(said);
+   try{const result=await rpc('encouragements',{code,offset:reset?0:offset});if(current())apply(result,reset)}
+   catch(e){if(current()){setStudioNotice(said,e.message,'error');more.hidden=false}}
+   finally{busy=false;more.disabled=false}
+  }
+  panel.open=expanded;panel.addEventListener('toggle',()=>{if(panel.open&&!loaded)void load()});
+  if(expanded)queueMicrotask(()=>{if(current()&&!loaded)void load()});
+  return {panel,load,update,apply:result=>{if(current()){if(panel.open)apply(result);else{update(result.count);loaded=false}}}}
+ }
+ function inlineWaterers(active){
+  const section=make('details','garden-waterers-inline'),head=make('summary','','받은 물'),list=make('div'),said=make('p','tiny');
+  said.setAttribute('role','status');section.append(head,list,said);
+  let busy=false;const identity=qaIdentity();
+  async function load(){
+   if(busy||!active()||!section.isConnected)return;
+   busy=true;setStudioNotice(said);
+   try{
+    const d=await rpc('waterers');if(!active()||identity!==qaIdentity()||!section.isConnected)return;
+    list.replaceChildren(...d.people.map(p=>line(make('strong','',p.name+(p.mine?' (나)':'')),make('small','',p.times+'회 · '+p.day))));
+    if(!d.people.length)list.append(make('small','','아직 받은 물이 없어요.'))
+   }catch(e){if(active()&&section.isConnected)setStudioNotice(said,e.message,'error')}finally{busy=false}
+  }
+  section.addEventListener('toggle',()=>{if(section.open)void load()});
+  return {section,open:()=>{section.open=true;section.scrollIntoView({block:'nearest'})}}
  }
  // The way from someone's Greenhouse to what they last shared. Nothing shared, nothing shown.
  function journalLink(d){
@@ -343,21 +375,22 @@ window.studioFriends=(()=>{
   const box=make('div','garden-visit');
   const g=StudioGardenArt.growth('',d.phase,d.variety_offset||(d.new_seed?30:0),null,d.seed);
   box.innerHTML=StudioGardenArt.plant(g.stage,g.n,g.cycle,d.seed,'visit',d.wilt,undefined,true,d.look?.pot||greenhousePot,d.watered);
-  box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back)));
+  const waters=d.mine?inlineWaterers(()=>dialog.open&&qaIdentity()===owner):null;
+  box.append(make('strong','',g.phase+' · '+['생기 가득','조금 시들었어요','시들었어요'][d.wilt]),received(d,'garden-received',()=>visit(key,back),true,waters?.open));
   body.replaceChildren(box);
+  if(typeof d.encouragements==='number'&&!talk){const id=epoch;talk=encouragements(d,key,()=>valid(id),true)}
   if(d.can_water){
    const water=asyncButton(d.watered?'오늘 물주기 완료':'물주기',async()=>{
     const id=epoch,r=await rpc('water',{code:key});
     if(!valid(id))return;
     garden(r,key,back,talk,shared);
     if(r.mine)refreshGarden();
-    showWaterMessage(r,body.querySelector('.garden-visit>svg'),d.wilt)
+    showWaterMessage(r,body.querySelector('.garden-visit>svg'),d.wilt,null,null,key,result=>talk?.apply(result))
    },'primary');water.disabled=d.watered;water.classList.add('garden-water-button');box.append(water)
   }else box.append(make('small','','로그인한 회원만 물을 줄 수 있어요.'));
   box.append(togetherLine(d));
-  shared??=shelf(d);body.append(shared);
-  if(typeof d.comments==='number'){
-   if(!talk){const id=epoch;talk=comments(d,key,()=>valid(id));void talk.load()}
+  shared??=shelf(d);body.append(shared,waters?.section||'');
+  if(typeof d.encouragements==='number'){
    body.append(talk.panel)
   }
   if(d.mine)body.append(make('small','garden-care-note','3일 쉬면 조금 시들고 7일째 더 시들어요. 물을 주면 오늘 한 단계, 공부하면 바로 회복돼요.'))
@@ -628,7 +661,7 @@ window.studioFriends=(()=>{
   gardenTabs=make('nav','treedays-tabs');gardenTabs.dataset.mode=mode;gardenTabs.setAttribute('aria-label','Treedays 메뉴');
   ownBoard=make('div','card neighbor-surface treedays-own');ownBoard.hidden=true;
   const tab=(label,key,run)=>{const b=button(label,'',run);if(key)b.dataset.gardens=key;gardenTabs.append(b)};
-  tab(member()?'내 정원':'체험용 정원','mine',()=>showGardens(true));tab('둘러보기','all',()=>showGardens(false));if(member())tab('받은 물','',()=>void waterers());
+  tab(member()?'내 정원':'체험용 정원','mine',()=>showGardens(true));tab('둘러보기','all',()=>showGardens(false));
   pageHost.querySelector('.hero').after(gardenTabs,ownBoard)
  }
  // Never leave one member's lists for the next person on this browser.
@@ -718,14 +751,16 @@ window.studioFriends=(()=>{
    frame.append(picture,writing?.line||'');
    const perch=writing?perchLine(frame,writing.line):()=>{};
    said.setAttribute('role','status');box.setAttribute('aria-label',item.name?item.name+'의 정원':'정원');
-   const talk=typeof item.comments==='number'?comments(item,item.code,()=>shownHere()&&box.isConnected):null;
+   const current=()=>shownHere()&&box.isConnected;
+   const talk=typeof item.encouragements==='number'?encouragements(item,item.code,current,item.mine):null;
+   const waters=item.mine?inlineWaterers(current):null;
    const identity=qaIdentity(),surface={status:said,token:()=>run,valid:id=>id===run&&identity===qaIdentity()&&shownHere()&&box.isConnected};
    const control=(label,fn,cls='')=>asyncButton(label,fn,cls,surface);
    box.refreshGardenLook=()=>{const fresh=scene(item);picture.replaceWith(fresh);picture=fresh;perch()};
    function paint(){
     const decorate=actions.querySelector('[data-garden-dress]');
-    const count=received(item,'garden-post-count',null,!item.can_water);
-    actions.replaceChildren(count,talk?.toggle||'',writing?'':journalLink(item),decorate||'');
+    const count=received(item,'garden-post-count',null,!item.can_water,waters?.open);
+    actions.replaceChildren(count,writing?'':journalLink(item),decorate||'');
     box.ondblclick=null;
     head.replaceChildren(name);
     if(!item.can_water)return;
@@ -737,18 +772,18 @@ window.studioFriends=(()=>{
      const fresh=scene(item);fresh.classList.remove('greenhouse-loading');picture.replaceWith(fresh);picture=fresh;perch();paint();
      if(item.mine)refreshGarden();changed();
      actions.querySelector('button:enabled')?.focus({preventScroll:true});
-     showWaterMessage(r,picture.querySelector('.growing>svg'),previousWilt)
+     showWaterMessage(r,picture.querySelector('.growing>svg'),previousWilt,null,null,item.code,result=>talk?.apply(result))
     },'garden-post-water');
     water.setAttribute('aria-label',item.watered?'물주기 완료':'물주기');water.title=water.getAttribute('aria-label');
     water.replaceChildren(teacherActionIcon('water-drop'));water.disabled=item.watered;
     if(item.mine){
-     actions.replaceChildren(water,count,talk?.toggle||'',writing?'':journalLink(item),decorate||'');
+     actions.replaceChildren(water,count,writing?'':journalLink(item),decorate||'');
      if(shownHere===onFeed){mineHead=head;if(box.isConnected)placeScope()}
      box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};return
     }
     const write=control('',()=>chat(item),'garden-post-send');
     write.append(teacherActionIcon('send'));write.setAttribute('aria-label','메시지 보내기');write.title='메시지';
-    actions.replaceChildren(water,count,talk?.toggle||'',write,writing?'':journalLink(item));
+    actions.replaceChildren(water,count,write,writing?'':journalLink(item));
     // Two quick taps on the picture water it, as hearts work elsewhere. The drop stays the plain way.
     box.ondblclick=e=>{if(e.target.closest('.garden-scene')&&!water.disabled)water.click()};
     // What concerns the person sits beside the name, what concerns the garden under it.
@@ -763,7 +798,7 @@ window.studioFriends=(()=>{
    async function block(){
     const id=run;await rpc('block',{code:item.code});if(surface.valid(id))box.remove()
    }
-   paint();box.append(head,frame,actions,writing?.panel||'',said);return box
+   paint();box.append(head,frame,actions,writing?.panel||'',waters?.section||'',talk?.panel||'',said);return box
   }
   return {build,clear,fill,audience,scopeMenu,scene,card}
  })();
@@ -1018,8 +1053,9 @@ window.studioFriends=(()=>{
    const closeMenu=bindStudioDropdown(gardenMenu,items);
    host.querySelector('.garden-heading')?.append(gardenMenu);
    // Under the plant, as under a photo: the drop, comments, then messages and sharing.
-   const who=qaIdentity(),here=strip;
-   stripTalk=comments({mine:true,can_water:true,comments:d.comments},d.code,()=>strip===here&&who===qaIdentity());
+   const go=button('','garden-post-comment',()=>{if(mounted?.code)void visit(mounted.code)}),number=make('span');
+   go.append(teacherActionIcon('comment'),number);go.setAttribute('aria-label','받은 응원');go.title='받은 응원';
+   stripTalk={toggle:go,update:n=>{number.textContent=n||'';go.setAttribute('aria-label','받은 응원'+(n?' '+n+'개':''));go.title=go.getAttribute('aria-label')}};
    stripSend=make('details','garden-menu garden-strip-send');
    const plane=make('summary'),ways=make('div','garden-menu-items');
    plane.append(teacherActionIcon('send'));plane.setAttribute('role','button');plane.setAttribute('aria-label','메시지 · 공유');plane.title='메시지 · 공유';
@@ -1066,7 +1102,7 @@ window.studioFriends=(()=>{
    seen.replaceChildren(select,notice)
   }
   stripSaid.textContent=d.wilt?'시들었어요':'';
-  stripTalk.update(d.comments||0);
+  stripTalk.update(d.encouragements||0);
   // A preview of a student's page has no address of its own, so nothing to talk under or share.
   stripTalk.toggle.hidden=stripSend.hidden=!d.code;
   // Only the drop and its number change. An open comment or menu stays as it is.
@@ -1085,4 +1121,3 @@ window.studioFriends=(()=>{
  }
  return {open,explore,openPage:loadPage,openPane:loadPane,openTab,openProfile,openChat,openAccount,suggest,likers,visit,waterers,author,reportForm,scene:item=>feed.scene(item),showNews:()=>queueMicrotask(()=>setCount(news)),mount,link,sync,presentWaterMessage}
 })();
-

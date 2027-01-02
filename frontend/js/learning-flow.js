@@ -155,32 +155,5 @@ window.StudioFlow=(()=>{
   const host=document.getElementById('myProgressOverview');host?.querySelector('.flow-week')?.remove();
   if(host&&weekOpen())host.querySelector('.progress-summary-head').after(weekButton())
  }
- // After watering someone: the first words of their newest shared entry, and a short hello that goes under it at once.
- const hellos=[['I enjoyed this line.','이 문장이 좋았어요'],['Thank you for sharing.','나눠 주셔서 고마워요'],['I want to read more!','더 읽고 싶어요'],['What a nice sentence.','문장이 참 좋아요'],['Have a good day!','좋은 하루 보내세요'],['Keep writing!','계속 써 주세요']];
- function hello(journal,read){
-  const box=make('div','flow-hello'),line=button(journal.hook,'flow-hello-line',event=>{event?.stopPropagation?.();read()}),row=make('div','flow-hello-row'),said=make('p','tiny'),identity=qaIdentity();
-  line.lang=hangul.test(journal.hook)?'ko':'en';line.setAttribute('aria-label',journal.hook+' 일기 읽기');said.setAttribute('role','status');
-  const send=data=>studioJsonRequest('diary/community/comments',{post:journal.post,...data},undefined,{noStore:true});
-  const first=(parseInt(journal.post.slice(0,4),16)+Number(seoulDayKey().slice(8)))%hellos.length,shown=()=>box.isConnected&&identity===qaIdentity();
-  function offer(){
-   setStudioNotice(said);
-   row.replaceChildren(...[0,1,2].map(n=>{
-    const [en,ko]=hellos[(first+n)%hellos.length],b=button('','flow-hello-choice',async event=>{
-     event?.stopPropagation?.();for(const other of row.children)other.disabled=true;
-     try{
-      const d=await send({action:'add',text:en});if(!shown())return;
-      const mine=d.comments.filter(item=>item.can_delete&&item.text===en&&!item.parent).sort((a,b)=>String(b.created).localeCompare(String(a.created)))[0];
-      const note=make('span','','댓글을 남겼어요: '+en),undo=button('취소','link',async e=>{
-       e?.stopPropagation?.();undo.disabled=true;
-       try{await send({action:'delete',id:mine.id});if(shown())offer()}catch(error){if(shown()){undo.disabled=false;setStudioNotice(said,error.message,'error')}}
-      });
-      row.replaceChildren(note,...(mine?[undo]:[]));(mine?undo:line).focus({preventScroll:true})
-     }catch(error){if(shown()){for(const other of row.children)other.disabled=false;setStudioNotice(said,error.message,'error')}}
-    });
-    const text=make('span','',en),small=make('small','',ko);text.lang='en';small.lang='ko';b.append(text,small);return b
-   }))
-  }
-  offer();box.append(line,row,said);return box
- }
- return Object.freeze({stage,wayTo,moment,begin,writeFrom,writeButton,writes,starting,takeStart,words,plant,weekOpen,weekButton,weekDates,weekPreview,weekFigures,placeWeek,hello})
+ return Object.freeze({stage,wayTo,moment,begin,writeFrom,writeButton,writes,starting,takeStart,words,plant,weekOpen,weekButton,weekDates,weekPreview,weekFigures,placeWeek})
 })();

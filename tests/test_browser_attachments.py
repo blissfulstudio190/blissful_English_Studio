@@ -2793,7 +2793,7 @@ class AttachmentBrowser(unittest.TestCase):
         # Treedays has gardens only: everyone's, my own, and who watered mine.
         expect(page.locator('#neighborsPage .journal-feed-rail')).to_have_count(0)
         tabs = page.locator('#neighborsPage .treedays-tabs')
-        self.assertEqual(tabs.locator('button').all_text_contents(), ['내 정원', '둘러보기', '받은 물'])
+        self.assertEqual(tabs.locator('button').all_text_contents(), ['내 정원', '둘러보기'])
         page.set_viewport_size(dict(width=320, height=740))
         self.assertLessEqual(tabs.bounding_box()['height'], 46)
         page.set_viewport_size(dict(width=390, height=844))
@@ -2820,9 +2820,11 @@ class AttachmentBrowser(unittest.TestCase):
         expect(own.locator('.garden-looks')).to_be_hidden()
         expect(page.locator('#neighborsBoard')).to_be_hidden()
         self.fits(page)
-        tabs.get_by_role('button', name='받은 물').click()
-        expect(page.locator('dialog[open]')).to_contain_text('아직 받은 물이 없어요.')
-        page.keyboard.press('Escape')
+        received = own.locator('.garden-waterers-inline')
+        expect(received.locator('summary')).to_have_text('받은 물')
+        received.locator('summary').click()
+        expect(received).to_contain_text('아직 받은 물이 없어요.')
+        received.locator('summary').click()
         tabs.get_by_role('button', name='둘러보기').click()
         expect(own).to_be_hidden()
         bubble = page.locator('#neighborsPage .garden-line').first
