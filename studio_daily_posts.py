@@ -144,7 +144,7 @@ def register_routes(app):
             # The post is already public; its empty cuts are written a little later.
             drafting=len(slide_captions.unread(payload)) if slide_captions.enabled() and not context.in_review_scope() else 0
             reading=slide_captions.enabled() and not context.in_review_scope() and pdf_study.waiting(payload)
-            if drafting or reading: slide_captions.wake()
+            if drafting or reading or (payload['published'] and slide_captions.enabled() and context.is_live_member_environment()): slide_captions.wake()
             return jsonify(ok=True,id=ident,drafting=drafting,reading=reading)
         except (ValueError,TypeError,KeyError) as e: return error(str(e))
 

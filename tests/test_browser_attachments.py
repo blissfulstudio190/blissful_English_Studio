@@ -1540,7 +1540,7 @@ class AttachmentBrowser(unittest.TestCase):
             expect(lesson.locator('.scrap-lesson-korean')).to_have_text('~을 살 형편이 안 되다')
             field.fill('decent')
             field.press('Enter')
-            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다시 써 보세요.')
+            expect(lesson.locator('.scrap-lesson-guided .scrap-lesson-status')).to_contain_text('다시 써 보세요.')
             self.shot(page, f'lesson-blanks-{width}')
             field.fill("can't afford")
             field.press('Enter')
@@ -1548,7 +1548,7 @@ class AttachmentBrowser(unittest.TestCase):
             field.fill('decent')
             field.press('Enter')
             lesson.get_by_role('button', name='표현 연습 마치기').click()
-            expect(lesson.locator('.scrap-lesson-status')).to_contain_text('다 채웠어요!')
+            expect(lesson.locator('.scrap-lesson-guided .scrap-lesson-status')).to_contain_text('다 채웠어요!')
             expect(lesson).to_have_class('scrap-lesson is-quiz')
             expect(lesson.locator('.scrap-lesson-english')).to_contain_text('He can’t afford a decent lunch.')
             expect(lesson.locator('.study-shadow-toggle')).to_have_count(0)
@@ -1651,6 +1651,55 @@ class AttachmentBrowser(unittest.TestCase):
             c.execute('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', (slide['id'],slide['name'],raw))
             for key,title,content,slides in ((ident,'Ordinary day','A story.',[slide]),(text_id,'A quiet morning','A quiet morning began with tea. I read a book.',[])):
                 self.studio.studio_save(c,'daily_marketing','public_marketing',dict(source='직접 작성',category='Daily English',url='',title=title,content=content,expression='',published=True,rich=None,attachment=None,slides=slides),key)
+            # Seed a validated, synthetic Claude bank; the real authenticated read endpoint
+            # serves it without a provider call in the browser tests.
+            from studio_content_questions import schema as question_schema, source_key, clean_bank
+            question_schema(c)
+            source='A quiet morning began with tea. I read a book.'
+            bank={level:dict(question='What did the narrator read?',answer='The narrator read a book.',
+                evidence='I read a book.',discussion='How do you like to start a quiet morning?',
+                blank='book',hint='책',speaking='Describe a quiet morning in your own words.',
+                translation='조용한 아침은 차로 시작했다. 나는 책을 읽었다.', personal_prompt='마지막으로 책을 읽은 때는 언제인가요?',
+                personal_question='When did you last read a book?', alternate_prompts=['어떤 종류의 책을 읽나요?','책은 보통 어디서 읽나요?'],alternate_questions=['What kind of books do you read?','Where do you usually read?'], writing_hints=['read a book'] if level=='normal' else ['book'],
+                distractors=['The narrator read a letter.','The narrator read a newspaper.'] if level=='easy' else [],
+                blank_distractors=['letter','newspaper'] if level=='easy' else []) for level in ('easy','normal','hard')}
+            c.execute("""INSERT OR REPLACE INTO studio_content_questions
+                (post_id,cut_id,source_key,data,state,revision) VALUES(?,?,?,?,'ready',1)""",
+                (text_id,'text:0',source_key(source),json.dumps(clean_bank(bank,source))))
+        teacher=self.open(1280,teacher=True)
+        teacher.evaluate("id=>openContentQuestionEditor({id,published:true})",text_id)
+        editor=teacher.locator('#contentQuestionDialog')
+        expect(editor).to_be_visible()
+        # The real editor stays protected when the provider is disabled; test the
+        # bulk request contract with a synthetic response, never a paid call.
+        bulk=editor.get_by_role('button',name='게시물 전체 학습 문제 재생성')
+        expect(bulk).to_be_visible()
+        calls=[]
+        def mock_bulk_questions(route):
+            if route.request.method=='POST':
+                calls.append(route.request.post_data_json)
+            route.fulfill(json=dict(enabled=True,items=[dict(id='text:0',source=source,
+                revision=1,state='pending' if calls else 'ready',levels=bank)]))
+        teacher.route('**/api/admin/content-questions*',mock_bulk_questions)
+        editor.get_by_role('button',name='새로고침').click()
+        expect(bulk).to_be_enabled()
+        for width,height in ((320,700),(844,390),(1280,800)):
+            teacher.set_viewport_size(dict(width=width,height=height))
+            self.assertLessEqual(editor.evaluate('d=>d.scrollWidth-d.clientWidth'),1)
+            self.shot(teacher,f'content-question-editor-{width}')
+        bulk.click()
+        expect(editor.get_by_text('재생성 요청 완료.',exact=False)).to_be_visible()
+        self.assertEqual(calls,[dict(post_id=text_id,action='regenerate_post',
+            passages=[dict(id='text:0',source=source,revision=1)])])
+        teacher.unroute('**/api/admin/content-questions*',mock_bulk_questions)
+        editor.get_by_role('button',name='새로고침').click()
+        editor.get_by_label('난이도').select_option('normal')
+        question=editor.get_by_label('독해 질문')
+        expect(question).to_have_value('What did the narrator read?')
+        question.fill('What did the narrator read that morning?')
+        editor.get_by_role('button',name='저장',exact=True).click()
+        expect(editor.get_by_text('저장했어요.')).to_be_visible()
+        editor.get_by_role('button',name='닫기',exact=True).click()
         for width,height in ((320,700),(844,390),(1280,800)):
             with self.subTest(width=width):
                 page=self.open(width,student_id='file_student')
@@ -1686,16 +1735,86 @@ class AttachmentBrowser(unittest.TestCase):
                 popup.get_by_role('button',name='A quiet morning 글 전체 공부하기').click()
                 expect(lesson.locator('.scrap-lesson-picture')).to_be_hidden()
                 expect(lesson.locator('.scrap-lesson-english')).to_contain_text('I read a book.')
+                forward=lesson.locator('.scrap-lesson-nav .primary')
+                forward.click();forward.click()
+                expect(lesson.get_by_label('원문 영작')).to_be_visible()
+                expect(lesson.locator('.scrap-lesson-english')).to_be_hidden()
+                lesson.get_by_label('원문 영작').fill('I read a book in the morning.')
+                lesson.get_by_role('button',name='힌트',exact=True).click()
+                expect(lesson.get_by_label('원문 영작')).to_have_value('I read a book in the morning.')
+                lesson.get_by_role('button',name='다음 · 질문 만들기').click()
+                lesson.get_by_label('나에 관한 영어 질문').fill('When did you last read a book?')
+                lesson.get_by_role('button',name='다음 · 나의 답변').click()
+                lesson.get_by_label('나의 경험 영어 답변').fill('I read a book yesterday.')
+                lesson.get_by_role('button',name='내 질문과 답변 말하기').click()
+                personal_speech=lesson.locator('.content-personal-speaking')
+                expect(personal_speech.get_by_text('When did you last read a book?',exact=True)).to_be_visible()
+                expect(personal_speech.get_by_text('I read a book yesterday.',exact=True)).to_be_visible()
+                expect(personal_speech.locator('.source-study-tools')).to_be_visible()
+                lesson.get_by_role('button',name='말하기 연습 닫기').click()
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_text('어떤 종류의 책을 읽나요?',exact=True)).to_be_visible()
+                lesson.get_by_label('나에 관한 영어 질문').fill('What kind of books do you read?')
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_text('책은 보통 어디서 읽나요?',exact=True)).to_be_visible()
+                lesson.get_by_role('button',name='다른 질문 만들어 보기').click()
+                expect(lesson.get_by_label('나에 관한 영어 질문')).to_have_value('When did you last read a book?')
+                lesson.get_by_role('button',name='다음 · 나의 답변').click()
+                expect(lesson.get_by_label('나의 경험 영어 답변')).to_have_value('I read a book yesterday.')
+                expect(lesson.get_by_role('button',name='내 질문 단어장 추가')).to_be_visible()
+                expect(lesson.get_by_role('button',name='내 질문 스크랩')).to_be_visible()
+                save_question=lesson.get_by_role('button',name='내 질문 단어장 추가')
+                save_question.click()
+                expect(lesson.locator('.content-question-save').first.get_by_role('button',name='저장됨')).to_be_visible()
+                save_scrap=lesson.get_by_role('button',name='내 질문 스크랩')
+                save_scrap.click()
+                expect(lesson.locator('.content-question-save').first.get_by_role('button',name='저장됨')).to_have_count(2)
+                checkpoint=lesson.locator('.scrap-lesson-checkpoint')
+                expect(checkpoint.get_by_role('heading',name='Comprehension')).to_be_visible()
+                expect(checkpoint.get_by_text('What did the narrator read that morning?',exact=True)).to_be_visible()
+                expect(checkpoint.get_by_role('heading',name='Discussion')).to_be_visible()
+                answer=checkpoint.get_by_label('내용 이해 영어 답변')
+                check=checkpoint.get_by_role('button',name='답변 확인')
+                expect(check).to_be_disabled()
+                answer.fill('I read a book in the morning.')
+                check.click()
+                expect(checkpoint.get_by_text('원문 근거:',exact=False)).to_be_visible()
+                checkpoint.get_by_label('Discussion 영어 답변').fill('I like quiet mornings because I can read.')
+                self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'),1)
+                # Provider-free browser contract: the consent and UI are real; the response is synthetic.
+                calls=[]
+                def mock_content_feedback(route):
+                    calls.append(route.request.post_data_json)
+                    route.fulfill(json=dict(corrected='I read a book in the morning.',
+                        feedback='문법을 확인했어요.',content_feedback='원문에 맞는 답변이에요.'))
+                page.route('**/api/learning/content-writing',mock_content_feedback)
+                correct=checkpoint.locator('.scrap-lesson-reflect').first.get_by_role('button',name='AI 교정')
+                correct.click()
+                consent=page.get_by_role('dialog',name='OpenAI · 콘텐츠 답변 교정')
+                expect(consent).to_be_visible()
+                consent.get_by_role('button',name='취소').click()
+                self.assertEqual(calls,[])
+                correct.click()
+                consent.get_by_role('button',name='동의하고 교정하기').click()
+                expect(checkpoint.get_by_text('원문에 맞는 답변이에요.')).to_be_visible()
+                expect(answer).to_have_value('I read a book in the morning.')
+                self.assertEqual(len(calls),1)
+                self.assertEqual(calls[0]['kind'],'comprehension')
+                self.assertTrue(calls[0]['consent'])
+                page.unroute('**/api/learning/content-writing',mock_content_feedback)
+                self.shot(page,f'content-questions-{width}')
+                back=lesson.locator('.scrap-lesson-nav .secondary').first
+                back.click();back.click()
                 lesson.get_by_role('button',name='어려움',exact=True).click()
                 forward=lesson.locator('.scrap-lesson-nav .primary')
                 forward.click()
                 expect(lesson.locator('.scrap-lesson-count')).to_contain_text('Listen & Shadow')
                 forward.click()
-                expect(lesson.locator('.scrap-lesson-english')).to_have_count(0)
-                lesson.get_by_label('기억한 영어 문장').fill('I enjoyed a quiet start to my day.')
+                expect(lesson.locator('.scrap-lesson-english')).to_be_hidden()
+                lesson.get_by_label('원문 영작').fill('I enjoyed a quiet start to my day.')
                 lesson.get_by_role('button',name='원문과 비교').click()
                 expect(lesson.locator('.scrap-lesson-english')).to_be_visible()
-                expect(lesson.get_by_label('기억한 영어 문장')).to_have_value('I enjoyed a quiet start to my day.')
+                expect(lesson.get_by_label('원문 영작')).to_have_value('I enjoyed a quiet start to my day.')
                 self.shot(page,f'content-text-{width}')
                 self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'),1)
                 self.assertEqual(self.errors,[])

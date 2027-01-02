@@ -271,13 +271,26 @@ def fill_next(failed):
     """Read one batch. False when nothing is left to do now; None when the service should rest first."""
     day = context.now().date().isoformat()
     with context.db() as c:
-        if not enabled() or not paid.allowed(c, 'claude', day):
+        if not enabled():
+            return False
+        if not paid.allowed(c, 'claude', day):
+            # A monthly limit is not a terminal queue state. Resume after reset
+            # without another publication or a restart, using the existing worker wait.
+            if settings.PUBLIC and not settings.STAGING and not settings.REVIEW_MODE:
+                import studio_content_questions as questions
+                questions.log_coverage(c, 'budget_limited')
+                return None
             return False
         post, idents = next_cuts(c)
         if not post:
             ident, document = pdf_study.next_document(c)
             if not ident:
-                return False
+                # Source captions and PDF passages take priority over question generation.
+                if not settings.PUBLIC or settings.STAGING or settings.REVIEW_MODE:
+                    return False
+                import studio_content_questions as questions
+                import sys
+                return questions.generate_next(context, paid, sys.modules[__name__])
             try:
                 raw = pdf_study.pdf_bytes(c, document)
             except (StudioActionError, ValueError, KeyError):
@@ -359,6 +372,9 @@ def start_worker():
 
 
 def register_routes(app):
+    import studio_content_questions as questions
+    import sys
+    questions.register_routes(app, sys.modules[__name__])
     @app.post('/api/admin/lesson-suggestions')
     @context.teacher_required('Admin access required.')
     def lesson_suggestions_draft():
