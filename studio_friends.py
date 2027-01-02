@@ -12,7 +12,8 @@ from studio_friend_messages import can_message, change, messages, set_account
 from studio_friend_rules import accept_waiting, account_schema, asks_first, follow_schema, follow_state, news_count, unread_count, permitted, person_view, standing
 from studio_garden_care import water_schema
 from studio_garden_comments import change_comment, comment_list, comment_photo, comment_schema, mark_comment, encouragement_page, save_encouragement
-from studio_garden_feed import feed, garden_visit, taggable, waterer_list
+from studio_garden_feed import feed, garden_visit, taggable, waterer_list, plant_history
+from studio_garden_water_history import cycle_scope
 from studio_garden_messages import message_schema
 from studio_garden_writing import open_writing, writing_schema
 from studio_garden_reports import decide, report_comment, report_list, report_messages, report_schema
@@ -81,7 +82,7 @@ def handle(c, me, data, today):
     action = data.get('action')
     if not isinstance(action,str):
         return context.error('요청을 확인해 주세요.')
-    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','encourage','encouragements','comments','comment','uncomment','like','pin','tag','waterers','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send','react'):
+    if action not in ('list','count','feed','search','discoverability','account','scope','author','visit','water','encourage','encouragements','comments','comment','uncomment','like','pin','tag','waterers','plant_history','likers','read','line','report','report_messages','reports','decide','request','unfollow','accept','decline','cancel','remove','block','unblock','chat','send','react'):
         return context.error('요청을 확인해 주세요.')
     teacher = context.auth()
     if not me and action not in ('visit','feed') and not (teacher and action in ('read','comments','encouragements','uncomment','reports','decide','likers')):
@@ -98,6 +99,11 @@ def handle(c, me, data, today):
         return report_list(c) if action == 'reports' else decide(c, data)
     if action == 'waterers':
         return waterer_list(c, me)
+    if action == 'plant_history':
+        offset, water_offset = data.get('offset',0), data.get('water_offset',0)
+        if any(type(n) is not int or not 0<=n<=100000 for n in (offset,water_offset)):
+            return context.error('요청을 확인해 주세요.')
+        return plant_history(c, me, data.get('cycle'), offset, water_offset)
     if action == 'likers':
         return liker_list(c, me, data.get('post'), today, teacher)
     if action == 'search':
@@ -154,7 +160,7 @@ def handle(c, me, data, today):
             if action == 'encourage':
                 failure = save_encouragement(c, other, me, today, data)
                 if failure: return failure
-            return private_json(**encouragement_page(c, other, me, member_names(c), teacher, offset))
+            return private_json(**encouragement_page(c, other, me, member_names(c), teacher, offset, cycle_scope(c, other)))
         if action in ('read','line'):
             return open_writing(c, me, other, today, action, data)
         if action not in ('visit','water'):
@@ -204,7 +210,7 @@ def register_routes(app):
         today = context.now().date().isoformat()
         with context.db() as c:
             # Browsing only reads, so visitors never hold the write lock.
-            c.execute('BEGIN' if data.get('action') in ('feed','encouragements','waterers') else 'BEGIN IMMEDIATE')
+            c.execute('BEGIN' if data.get('action') in ('feed','encouragements','waterers','plant_history') else 'BEGIN IMMEDIATE')
             me = context.learning_member_id(c)
             result = handle(c,me,data,today)
             if not isinstance(result,tuple):
