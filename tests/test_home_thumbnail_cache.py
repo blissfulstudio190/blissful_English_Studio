@@ -24,6 +24,11 @@ class HomeThumbnailCacheTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.object(cache, 'cache_directory', return_value=Path(directory)):
             first = client.get(path)
             self.assertEqual(first.status_code, 200)
+            self.assertEqual(first.headers['Cache-Control'], 'private, no-cache')
+            tag = first.headers['ETag']
+            unchanged = client.get(path, headers={'If-None-Match': tag})
+            self.assertEqual((unchanged.status_code, unchanged.data), (304, b''))
+            self.assertEqual(unchanged.headers['Cache-Control'], 'private, no-cache')
             self.assertEqual(len(list(Path(directory).glob('*.webp'))), 1)
             feed._thumbnails.clear()
             with patch.object(feed.Image, 'open', side_effect=AssertionError('should not decode warm thumbnail')):
@@ -33,12 +38,16 @@ class HomeThumbnailCacheTests(unittest.TestCase):
             self.assertEqual(len(list(Path(directory).glob('*.webp'))), 2)
             blue = self.slide('e' * 32, fixtures.picture('blue'))
             self.post('cache-test', slides=[blue])
-            changed = client.get(path)
+            changed = client.get(path, headers={'If-None-Match': tag})
+            self.assertEqual(changed.status_code, 200)
+            self.assertNotEqual(changed.headers['ETag'], tag)
             self.assertNotEqual(changed.data, first.data)
             with Image.open(BytesIO(changed.data)) as image:
                 self.assertGreater(image.getpixel((20, 20))[2], 200)
             self.post('cache-test', slides=[blue], published=False)
-            self.assertEqual(client.get(path).status_code, 404)
+            hidden = client.get(path, headers={'If-None-Match': changed.headers['ETag']})
+            self.assertEqual(hidden.status_code, 404)
+            self.assertEqual(hidden.headers['Cache-Control'], 'no-store')
 
     def test_cache_eviction_and_write_failure_are_best_effort(self):
         import studio_home_thumbnail_cache as cache
