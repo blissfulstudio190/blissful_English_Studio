@@ -326,6 +326,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             try:
                 page = browser.new_page(service_workers='block', timezone_id='Asia/Seoul')
                 page.route('**/*', serve)
+                serve_modules(page)
 
                 def measure(selector):
                     return page.locator(selector).evaluate_all("""buttons=>buttons.map(b=>{
@@ -404,6 +405,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         if view_id=='myLessons':
                             page.evaluate("()=>document.getElementById('speakingSimulationTab').click()")
                             expect(page.locator('#speakingSimulationPanel')).to_be_visible()
+                            expect(page.locator('#speakingSetup')).to_be_visible()
                             for width in (320,390,1440):
                                 page.set_viewport_size(dict(width=width,height=900))
                                 for selector in ('.speaking-choice button','.speaking-mode button'):
