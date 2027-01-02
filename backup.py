@@ -23,8 +23,12 @@ def backup_integrity(connection):
         raise sqlite3.DatabaseError('Backup integrity check failed')
 
 
+def required_copy_space(size):
+    return max(32 * 1024 * 1024, 2 * size)
+
+
 def require_copy_space(folder, size):
-    if shutil.disk_usage(folder).free < max(32 * 1024 * 1024, 2 * size):
+    if shutil.disk_usage(folder).free < required_copy_space(size):
         raise OSError('Insufficient free disk space for backup')
 
 
@@ -82,6 +86,39 @@ def publish_backup(source, target, *, retained=False, timeout=20):
             shutil.copyfile(source, temp)
         else:
             write_snapshot(source, temp, timeout)
+
+
+def link_weekly_snapshot(source, target):
+    """Retain the already verified immutable daily snapshot without a second data copy.
+
+    Daily and weekly names on the same disk are recovery points, not independent
+    media. Removing either name leaves the other intact. Never overwrite a file.
+    """
+    source, target = Path(source), Path(target)
+    if source.is_symlink() or not source.is_file() or source.parent != target.parent:
+        raise ValueError('Invalid weekly backup source')
+    os.link(source, target, follow_symlinks=False)
+    directory = os.open(target.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
+def retained_backup_bytes(files):
+    """Count shared inodes once; ignore entries that disappeared during rotation."""
+    seen = set()
+    total = 0
+    for path in files:
+        try:
+            stat = path.stat(follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        key = (stat.st_dev, stat.st_ino)
+        if key not in seen:
+            seen.add(key)
+            total += stat.st_size
+    return total
 
 
 def verify_retained_backup(path):

@@ -17,7 +17,7 @@ import studio_request_context as context
 import studio_settings as settings
 from backup import (
     backup_integrity, check_restore_copy, ensure_private_directory, publish_backup,
-    verify_retained_backup, write_snapshot,
+    verify_retained_backup, write_snapshot, link_weekly_snapshot,
 )
 from studio_request_context import auth, error
 from studio_web import app
@@ -52,7 +52,8 @@ def database_snapshot(path):
 
 
 def isolated_restore_drill(source):
-    return check_restore_copy(source, backup_directory())
+    # The restore drill is disposable. Do not consume persistent-disk space for it.
+    return check_restore_copy(source, tempfile.gettempdir())
 
 
 def record_restore_evidence(name,state):
@@ -62,13 +63,21 @@ def record_restore_evidence(name,state):
         c.execute('DELETE FROM backup_restore_evidence WHERE checked_at<?',(time.time()-90*86400,))
 
 
+def record_backup_attempt(current, state):
+    """Reuse recovery evidence; failure reporting must not mask the original result."""
+    try:
+        record_restore_evidence('attempt-'+current.date().isoformat(), state)
+    except (OSError, sqlite3.Error, ValueError):
+        app.logger.warning('Unable to record automatic backup attempt')
+
+
 def verify_weekly_restore(source):
     # Already under the daily backup lock. Repeat a failed check on the next
     # scheduled run, but never block a successful backup on the drill result.
     try:
         with context.db(settings.DB,timeout=2) as c:
             prior=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(source.name,)).fetchone()
-        if prior and prior[0]=='passed': return
+        if prior and prior[0]=='passed': return True
         try:
             isolated_restore_drill(source)
             state='passed'
@@ -76,8 +85,10 @@ def verify_weekly_restore(source):
             state='failed'
             app.logger.warning('Weekly isolated restore verification failed')
         record_restore_evidence(source.name,state)
+        return state=='passed'
     except (sqlite3.Error,OSError,ValueError):
         app.logger.warning('Unable to record weekly restore evidence')
+        return False
 
 
 def offsite_done(day):
@@ -113,7 +124,8 @@ def daily_backup_status(current):
     if ready:
         with context.db(settings.DB,timeout=2) as c:
             evidence=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',(weekly.name,)).fetchone()
-        ready=bool(evidence and evidence[0]=='passed') and (not offsite.enabled() or offsite_done(day))
+            attempt=c.execute('SELECT state FROM backup_restore_evidence WHERE name=?',('attempt-'+day.isoformat(),)).fetchone()
+        ready=bool(evidence and evidence[0]=='passed') and not (attempt and attempt[0]=='failed') and (not offsite.enabled() or offsite_done(day))
     return dict(state='ready' if ready else 'pending',date=day.isoformat())
 
 
@@ -127,15 +139,25 @@ def run_daily_backup(current):
         day=current.date()
         daily,weekly=scheduled_backup_paths(folder,day)
         created=not daily.exists()
-        if daily.is_symlink() or weekly.is_symlink(): raise ValueError('Invalid backup path')
-        if created: publish_backup(Path(settings.DB), daily)
+        live=Path(settings.DB)
+        if any(p.is_symlink() or (p.exists() and p.samefile(live)) for p in (daily,weekly)):
+            raise ValueError('Invalid backup path')
+        if created: publish_backup(live, daily)
         else: verify_retained_backup(daily)
-        if not weekly.exists(): publish_backup(daily, weekly, retained=True)
+        if not weekly.exists(): link_weekly_snapshot(daily, weekly)
         else: verify_retained_backup(weekly)
-        verify_weekly_restore(weekly)
-        for kind,keep in [('daily',7),('weekly',4)]:
-            files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
-            for p in files[keep:]: p.unlink()
+        verified=verify_weekly_restore(weekly)
+        # Preserve older recovery points if the weekly restore drill failed.
+        # All cleanup stays after successful snapshot publication and verification.
+        if verified:
+            for kind,keep in [('daily',7),('weekly',4)]:
+                files=[p for p in backup_files(folder) if p.name.startswith('blissful-'+kind+'-')]
+                for p in files[keep:]:
+                    try:
+                        if not p.is_symlink() and p.is_file() and not p.samefile(live):
+                            p.unlink()
+                    except FileNotFoundError:
+                        pass
         save_offsite_copy(daily,day)
         return {'state':'created' if created else 'already_saved','date':day.isoformat()}
 

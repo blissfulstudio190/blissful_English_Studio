@@ -1,5 +1,6 @@
 """Aggregate operational diagnostics. Read-only queries; never expose account identifiers."""
 from studio_offsite_backup import enabled as offsite_enabled
+from backup import required_copy_space
 from studio_notification_state import record_teacher_notice
 
 def operational_integrity(c, current):
@@ -138,12 +139,20 @@ def _diagnostic_counts(c, stamp, month, tables):
                 calendar_auth_rejected=calendar_auth_rejected, tts_used=tts_used, openai_used=openai_used)
 
 
-def _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning):
+def _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning, backup_free_bytes):
     exists = tables.__contains__
     age = max(0, stamp-latest_backup) if latest_backup is not None else None
-    add('backup','Daily backup','warning' if not backup_configured else 'critical' if age is None or age>36*3600 else 'ok',
-        'Automatic backup not configured' if not backup_configured else 'No daily backup found' if age is None else f'Last daily file {age/3600:.1f} hours old; restore not verified')
-    add('disk','Disk capacity','critical' if disk_warning=='critical' else 'warning' if disk_warning in ('watch','high') else 'ok',str(disk_warning))
+    attempt=c.execute("SELECT state,checked_at FROM backup_restore_evidence WHERE name LIKE 'attempt-%' ORDER BY checked_at DESC LIMIT 1").fetchone() if exists('backup_restore_evidence') else None
+    failed=bool(attempt and attempt[0]=='failed' and (latest_backup is None or attempt[1]>=latest_backup))
+    detail='No daily backup found' if age is None else f'Last daily file {age/3600:.1f} hours old; restore not verified'
+    if failed: detail='Latest automatic backup failed; '+detail
+    # Match the writer's conservative free-space guard before the next backup.
+    required=required_copy_space(c.execute('PRAGMA page_count').fetchone()[0]*c.execute('PRAGMA page_size').fetchone()[0]) if backup_free_bytes is not None else None
+    low_headroom=required is not None and backup_free_bytes<required
+    if low_headroom: detail+=f'; backup requires {required/1048576:.1f} MB free, {backup_free_bytes/1048576:.1f} MB available'
+    add('backup','Daily backup','warning' if not backup_configured else 'critical' if failed or low_headroom or age is None or age>36*3600 else 'ok',
+        'Automatic backup not configured' if not backup_configured else detail)
+    add('disk','Disk capacity','unknown' if disk_warning=='unknown' else 'critical' if disk_warning=='critical' else 'warning' if disk_warning=='high' else 'ok',str(disk_warning))
     if exists('reader_library') and exists('reader_library_policy'):
         documents,raw_bytes,text_bytes=c.execute("SELECT COUNT(*),COALESCE(SUM(length(raw)),0),COALESCE(SUM(length(CAST(pages AS BLOB))),0) FROM reader_library").fetchone()
         limits=c.execute('SELECT student_limit,teacher_limit FROM reader_library_policy WHERE id=1').fetchone()
@@ -177,7 +186,7 @@ def _add_financial_checks(c, issue_count, integrity, counts):
 def _add_restore_check(c, tables, add, stamp, backup_configured):
     exists = tables.__contains__
     if exists('backup_restore_evidence'):
-        drill=c.execute("SELECT state,checked_at FROM backup_restore_evidence WHERE name NOT LIKE 'offsite-%' ORDER BY checked_at DESC LIMIT 1").fetchone()
+        drill=c.execute("SELECT state,checked_at FROM backup_restore_evidence WHERE name NOT LIKE 'offsite-%' AND name NOT LIKE 'attempt-%' ORDER BY checked_at DESC LIMIT 1").fetchone()
         age_days=(stamp-drill[1])/86400 if drill else None
         add('restore_drill','Isolated database restore',
             'not_configured' if not backup_configured and not drill else 'warning' if not drill else 'critical' if drill[0]=='failed' else 'warning' if age_days>8 else 'ok',
@@ -228,7 +237,7 @@ def _add_provider_checks(add, configured, counts, tts_ceiling, openai_monthly_li
 
 def health_diagnostics(c, current, *, latest_backup, backup_configured,
                        bank_sync, bank_auto_enabled, calendar_enabled,
-                       configured, tts_ceiling, openai_monthly_limit, disk_warning):
+                       configured, tts_ceiling, openai_monthly_limit, disk_warning, backup_free_bytes=None):
     """Local evidence only: no provider requests, secrets, or individual records."""
     stamp = current.timestamp()
     month = current.strftime('%Y-%m')
@@ -242,7 +251,7 @@ def health_diagnostics(c, current, *, latest_backup, backup_configured,
         add(key,label,'unknown' if n is None else ('critical' if critical else 'warning') if n else 'ok',
             'No recorded data' if n is None else f'{n} flagged')
     add('database','Database','ok','Local diagnostic queries succeeded; full integrity not tested')
-    _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning)
+    _add_storage_checks(c, tables, add, stamp, latest_backup, backup_configured, disk_warning, backup_free_bytes)
     _add_bank_check(add, stamp, bank_sync, bank_auto_enabled)
     _add_financial_checks(c, issue_count, integrity, counts)
     _add_restore_check(c, tables, add, stamp, backup_configured)
@@ -260,5 +269,7 @@ def record_health_alerts(c, checks, current):
         # Budget warnings already have their own 80/90/100 percent deduplication.
         if check['key'] in ('tts_budget','openai_budget'):
             continue
-        record_teacher_notice(c, 'system_error:health:'+check['key']+':'+day,
+        # A critical disk warning must still arrive after the 80% warning on the same day.
+        key=check['key']+(':'+check['state'] if check['key']=='disk' else '')
+        record_teacher_notice(c, 'system_error:health:'+key+':'+day,
                               'system_error','__system__',check['label']+' · '+check['detail'],current.timestamp())
