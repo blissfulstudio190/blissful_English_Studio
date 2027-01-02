@@ -4013,7 +4013,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
         names = re.search(r'^const studentNameCollator=.*?^function compareStudentNames.*?$',
-                          (ROOT / 'frontend/js/workspace-and-students.js').read_text(), re.M | re.S).group()
+                          (ROOT / 'frontend/js/student-directory.js').read_text(), re.M | re.S).group()
         controller = STUDIO_DATES + names + '\n' + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
@@ -4275,8 +4275,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
         navigation = navigation[navigation.index('function selectProfilePane('):
                                 navigation.index("let profileReturn=")]
-        photos = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
-        photos = photos[photos.index('function studentAvatarName('):photos.index('let reviewPage=')]
+        photos = (ROOT / 'frontend/js/profile-avatar.js').read_text()
+        photos = photos[photos.index('function studentAvatarName('):]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -6187,7 +6187,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
     def test_lesson_workspace_subtabs_preserve_routes_and_eligibility(self):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
-        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT/'frontend/js/learning-navigation.js').read_text()
         core=workspace[workspace.index('function canViewMyNotes()'):workspace.index("$('#reviewPerksOpen').onclick")]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -6254,7 +6254,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         practice_tools=learning[learning.index('let passagePlayerId='):learning.index('function notebookPractice(')]
         selection_tools=learning[learning.index('// Floating notebook selection'):learning.index('function showStudentMaterial(')]
-        workspace=(ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT / 'frontend/js/speaking-workspace.js').read_text()
         note_tools=workspace[workspace.index('function speakingNotebook('):workspace.index('async function openSpeakingNotebookSource(')]
         fixture = """
         const canUseVocabulary=()=>true;
@@ -6986,7 +6986,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         booking=(ROOT/'frontend/pages/student-booking.html').read_text()
         source=learning_tools_source()
         controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
-        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT/'frontend/js/learning-navigation.js').read_text()
         navigation=workspace[workspace.index('const inNotebook='):workspace.index('function paintLearningTabs(')]
         fixture=("const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
                  "function activateMyLessonTab(){activeLearningTab='vocab'};function canViewMyNotes(){return true};"
@@ -8478,6 +8478,68 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_task_settings_weekly_sort_and_drag(self):
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        section = section.replace('<!-- STUDIO_INCLUDE:frontend/shared/task-repeat-options.html -->',
+                                  (ROOT / 'frontend/shared/task-repeat-options.html').read_text())
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        tools = learning_tools_source()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        setup = tools[tools.index('function taskSortKey('):tools.index('async function refreshTaskSnapshot(')]
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.webkit):
+                browser = engine.launch(headless=True)
+                try:
+                    page=browser.new_page(viewport={'width':390,'height':844})
+                    page.set_content(styles+'<main class="wrap">'+section+'</main>')
+                    page.add_script_tag(content="""
+                        const $=selector=>document.querySelector(selector),today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10),qaIdentity=()=> 'synthetic';
+                        let learningTaskBusy=false,taskRequestDraft=null,calls=[],tasks=[
+                            {id:'first',text:'Manual first',position:0},{id:'due',text:'Due today',position:1,deadline:today()},
+                            {id:'urgent',text:'Urgent task',position:2,urgent:true}];
+                        async function changeLearningTask(data){
+                            calls.push(data);
+                            if(data.action==='reorder')data.ids.forEach((id,position)=>tasks.find(t=>t.id===id).position=position);
+                            paintLearningTasks(tasks);return true;
+                        }
+                        """+UI_CONTROLS+renderer+setup+journal_dropdown_script()+"""
+                        bindStudioDropdown($('#learningTaskDeadlineControl'),$('.learning-task-deadline-picker'));
+                        paintLearningTasks(tasks);
+                    """)
+                    expect(page.locator('#learningTaskCategory')).to_have_count(0)
+                    page.locator('#learningTaskDeadlineControl>summary').click()
+                    page.locator('#learningTaskTomorrow').click()
+                    expect(page.locator('#learningTaskDeadline')).to_have_value(page.evaluate('new Date(Date.parse(today())+86400000).toISOString().slice(0,10)'))
+                    page.locator('#learningTaskRepeat').select_option('weekly')
+                    expect(page.locator('#learningTaskDeadline')).to_be_disabled()
+                    expect(page.locator('#learningTaskDays')).to_be_visible()
+                    expect(page.locator('#learningTaskDays input:checked')).to_have_count(1)
+                    for width,height in ((320,740),(390,844),(844,390),(1280,800)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        expect(page.locator('#learningTaskDays')).to_be_visible()
+                        self.assertTrue(page.locator('#learningTaskDays').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.locator('#learningTaskDeadlineControl>summary').click()
+                    page.locator('#learningTaskSort').click()
+                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','due')
+                    expect(page.locator('.learning-task-moves')).to_have_count(0)
+                    page.locator('#learningTaskSort').click()
+                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','first')
+                    # Dispatch a native drag with a DataTransfer; pointer/touch uses the same reorder action.
+                    page.evaluate("""() => {
+                        const source=document.querySelector('[data-task-id="first"] .learning-task-moves');
+                        const target=document.querySelector('[data-task-id="urgent"]');
+                        const dataTransfer=new DataTransfer();
+                        source.dispatchEvent(new DragEvent('dragstart',{dataTransfer,bubbles:true}));
+                        target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+                    }""")
+                    expect(page.locator('.learning-task-row').last).to_have_attribute('data-task-id','first')
+                finally:
+                    browser.close()
+
     def test_learning_task_text_is_edited_in_place(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
@@ -8577,7 +8639,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
-        workspace = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        workspace = (ROOT / 'frontend/js/teacher-booking-actions.js').read_text()
         meeting = workspace[workspace.index('function validMeetUrl('):workspace.index('function adminBookingLine(')]
         notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
         for script in (ROOT / 'frontend/js').glob('*.js'):
@@ -9163,7 +9225,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         reviews = (ROOT / 'frontend/pages/reviews.html').read_text()
-        hooks = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        hooks = (ROOT / 'frontend/js/learning-navigation.js').read_text()
         callbacks = '\n'.join(line for line in hooks.splitlines()
                               if line.startswith(("$('#reviewPerksOpen').onclick",
                                                   "$('#reviewPerksClose').onclick")))

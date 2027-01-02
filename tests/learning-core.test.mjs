@@ -886,9 +886,9 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
     [0,1,"student:fixture",0,"0492d90ac00ccf5968f883cae4319821a885be756c8dddd14c72082123a9f999"],
     [7,0,"student:fixture",1,"5d255badac0b38c6e09cf1d2cb0ddb1f9e2dfd860cefe0fc86dacdaabed236fc"],
     [20,0,"student:fixture",2,"cd29182e88e0cdcaf8f7ebf2b9205e8eb1a46ff455bd211b1d68595c1533de45"],
-    [35,0,"student:fixture",3,"3783c734793d59ad53bf42df237d7d992affee414017479baa6be2172f05f697"],
-    [50,0,"student:fixture",3,"f1809a80917d9c1a4ec0f5d5fec383502717f32b1734d31deca34a78cd0fbdc1"],
-    [59,0,"student:fixture",3,"9411760ad274180faa12471995a7d75374fd005addb12d5825db263c837123e9"],
+    [35,0,"student:fixture",3,"38cd260e9972f50c6891ffdaf5b0f45d5f3a62e0f69a309e459cd958fedb1c20"],
+    [50,0,"student:fixture",3,"7140dbadb135509f8d22b90022b8e5daf7db4775ba111ecee53654af31203d45"],
+    [59,0,"student:fixture",3,"28a22af5175e25e5d07b4b6b292020ecbf569e27dd5e5a0ee877397592311b95"],
     [65,0,"student:fixture",4,"5be28e4895fb7f151da51fd98054d72bd4844dc68cb0783b4975344485a2b8ff"],
     [85,0,"teacher",4,"cd6ebb1955dca9da294129422bfd530013208fb998a2a796255d0868160fc82f"],
     [99,0,"한글",4,"ab627251ec9cae77c8f8cf79f4bcd2338fd1a97c413fd08c25f86fbadcca2e3c"],
@@ -1010,7 +1010,17 @@ test('Leaves and flowers on one plant differ in view, tint and shape', () => {
     assert.deepEqual([...new Set((fruiting+blooming).match(/species-\d+/g))],['species-'+index]);
     const views=svg=>new Set([...svg.matchAll(/<image x="-?(\d+)"[^>]+species-/g)].map(m=>Number(m[1])));
     if([...views(fruiting)].some(view=>view>0&&view<5))folded++;
-    assert.ok([...views(blooming)].filter(view=>view>5).length>=2,'companion flowers are seen differently');
+    // A flower is rendered from the original painted face or profile, never a
+    // pre-warped companion view. Every fourth-or-later third head uses the
+    // independently painted profile; the three-head plants keep natural faces.
+    const headCount=(blooming.match(/class="garden-blossom"/g)||[]).length;
+    const nativeProfiles=(blooming.match(/<image x="-5" y="0"[^>]+species-/g)||[]).length;
+    const nativeFaces=(blooming.match(/<image[^>]+\/static\/garden\/flowers\.webp/g)||[]).length;
+    assert.ok(headCount>=3,'companion flowers remain present');
+    assert.equal(nativeProfiles,Math.floor((headCount-1)/3),'use native painted profile on companion heads');
+    assert.equal(nativeFaces+nativeProfiles,headCount,'each open flower uses exactly one natural painted view');
+    assert.ok(nativeFaces>0,'keep natural face flowers');
+    assert.ok(![...views(blooming)].some(view=>view>5&&view<10),'never use distorted baked flower views');
     // Petals gather until it buds, then single buds until it blooms.
     for(const [n,icon,goal] of [[20,11,'species-'],[45,10,'flowers']]){
       const [steps,target]=art.meter(art.growth('',n,cycle,null,owner)).split('data-garden-target');
@@ -2301,7 +2311,7 @@ test('device backward boundary can delegate before the first utterance while pau
 });
 
 test('member directory uses the Seoul date at a birthday boundary',()=>{
-  const directory=readFileSync(new URL('../frontend/js/workspace-and-students.js',import.meta.url),'utf8');
+  const directory=readFileSync(new URL('../frontend/js/student-directory.js',import.meta.url),'utf8');
   const joined=directory.split('\n').find(line=>line.startsWith('function studentJoinedDate('));
   const age=directory.slice(directory.indexOf('function studentBirthAge(')).split('\nfunction ')[0];
   class FixedDate extends Date { constructor(...args){super(...(args.length?args:['2026-12-31T15:01:00Z']))} }
@@ -2365,7 +2375,7 @@ test('Studio month filters keep the selected calendar key in Korean and English'
 });
 
 test('notifications share the pass and receipt clock but retain their own year and accessibility labels',()=>{
-  const messages=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+  const messages=readFileSync(new URL('../frontend/js/site-notifications.js',import.meta.url),'utf8');
   const notice=messages.slice(messages.indexOf('function siteNoticeTime('),messages.indexOf('function paintSiteNotices('));
   const {siteNoticeTime,seoulDateTimeLabel}=vm.runInNewContext(studioDates+notice+'\n({siteNoticeTime,seoulDateTimeLabel})',
     {make:()=>({}),today:()=>'2027-01-01'});
@@ -2575,7 +2585,7 @@ test('a stopped scrap lesson follows its picture into a new order',()=>{
 });
 
 test('board and daily editors recheck publishing rights after reading media',async()=>{
- const script=readFileSync(new URL('../frontend/js/messages-and-startup.js',import.meta.url),'utf8');
+ const script=readFileSync(new URL('../frontend/js/post-media-actions.js',import.meta.url),'utf8');
  const source=script.slice(script.indexOf('async function collectPostMedia('),script.indexOf('async function collectRegularVideo('));
  let access=true;
  const collect=vm.runInNewContext(source+'\ncollectPostMedia',{
@@ -2829,4 +2839,50 @@ test('common Reader and Shadowing transport preserves order, identity and featur
  assert.equal(transport.play.disabled,true);assert.equal(transport.stop.disabled,false);
  transport.paint('idle',{playDisabled:false});
  assert.equal(transport.play.disabled,false);assert.equal(transport.stop.disabled,true);
+});
+
+test('each frontend source has exactly one ordered entry point',()=>{
+ const template=readFileSync(new URL('../static/index.html',import.meta.url),'utf8');
+ const includes=Array.from(template.matchAll(/<!-- STUDIO_INCLUDE:frontend\/js\/([a-z0-9.-]+) -->/g),m=>m[1]);
+ // These entry scripts have separate public-home or isolated preview delivery.
+ const separate=new Set(['preview-account.js','preview-booking.js','preview-community.js','preview-learning.js','preview-reader.js','preview-shell.js','preview-speaking.js','public-home.js','student-preview-runtime.js']);
+ const files=readdirSync(new URL('../frontend/js/',import.meta.url)).filter(name=>name.endsWith('.js')&&!separate.has(name));
+ assert.equal(includes.length,new Set(includes).size,'Duplicate script registration');
+ assert.deepEqual([...includes].sort(),files.sort(),'Unregistered or missing scripts');
+ const read=name=>readFileSync(new URL('../frontend/js/'+name,import.meta.url),'utf8');
+ const roles={
+  'boards-and-checkout.js':['renderBoardPage'],
+  'checkout-policy-navigation.js':['restorePolicyCart'],
+  'booking-home-actions.js':['renderHomeCalendar'],
+  'account-recovery-actions.js':['handleAccountLink'],
+  'lesson-questions.js':['qaRequest'],
+  'student-lesson-annotations.js':['mountLessonAnnotation'],
+  'site-notifications.js':['refreshSiteNotices'],
+  'post-media-actions.js':['collectPostMedia'],
+  'messages-and-startup.js':['initializeTeacherEditors','startStudioWithEntry'],
+  'workspace-and-students.js':['workspace','loadExtras'],
+  'student-lesson-workspace.js':['loadStudentNote'],
+  'trial-booking.js':['openTrial'],
+  'profile-avatar.js':['saveAvatar'],
+  'lesson-review-actions.js':['loadReviews'],
+  'teacher-booking-actions.js':['markStudentAttendance'],
+  'teacher-lesson-note-editor.js':['editInlineNote'],
+  'student-directory.js':['renderAdminStudentList'],
+  'teacher-calendar-workspace.js':['drawAdminCalendar'],
+  'learning-navigation.js':['selectMyLessonTab'],
+  'lesson-note-autosave.js':['queueNoteDraft'],
+  'student-account-linking.js':['openPrivateStudentDialog'],
+  'speaking-workspace.js':['speakingStudentPorts'],
+  'account-preview-certificates.js':['loadCertificates'],
+  'account-navigation.js':['view'],
+  'student-authentication.js':['refreshSignupStatus']
+ };
+ const sources=Object.fromEntries(files.map(name=>[name,read(name)]));
+ for(const [file,functions] of Object.entries(roles)){
+  assert.ok(Buffer.byteLength(sources[file])<80000,file+' has grown beyond the feature-file limit');
+  for(const fn of functions){
+   const pattern=new RegExp('(?:^|\\n)(?:async )?function '+fn+'\\(');
+   assert.deepEqual(files.filter(name=>pattern.test(sources[name])),[file],fn+' has exactly one owner');
+  }
+ }
 });
