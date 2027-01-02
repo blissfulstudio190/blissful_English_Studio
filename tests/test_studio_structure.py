@@ -185,6 +185,27 @@ class StudioStructure(unittest.TestCase):
             name={'dawn-1':'dawn','rain-1':'rain','rainbow-1':'rainbow'}.get(key,key)
             self.assertTrue(key in ('soft','auto','weather','writing') or (art/f'greenhouse-sky-{name}.webp').is_file(),name)
 
+    def test_treedays_material_catalog_has_only_painted_frame_free_choices(self):
+        import json
+        from PIL import Image
+        from studio_garden_care import LOOKS
+        art=ROOT/'static/garden'
+        look=json.loads((ROOT/'frontend/shared/greenhouse-look.json').read_text(encoding='utf-8'))
+        self.assertNotIn('frame',LOOKS)
+        self.assertEqual(look['bench'][0][0],'room')
+        self.assertEqual(look['shelf'][0][0],'none')
+        self.assertEqual(look['lamp'][0][0],'auto')
+        for part,count in (('bench',38),('shelf',9),('lamp',18)):
+            self.assertEqual(len(look[part]),count+1)
+            with Image.open(art/f'greenhouse-pick-{part}.webp') as sheet:
+                self.assertEqual(sheet.size,(96*count,64))
+            for key,_ in look[part][1:]:
+                if key=='none':continue
+                name=part if key in ('oak' if part=='shelf' else 'green' if part=='lamp' else '',) else part+'-'+key
+                self.assertTrue((art/f'greenhouse-{name}.webp').is_file(),name)
+                if part=='bench':
+                    self.assertTrue((art/f'greenhouse-{name}-wide.webp').is_file(),name)
+
     def test_pass_catalog_renders_the_checkout_and_every_public_offer(self):
         import json
         from studio_pass_catalog import BUNDLE_PRICES, BUNDLE_EXPIRY_WEEKS, GRANT_EXPIRY_WEEKS
@@ -243,7 +264,7 @@ class StudioStructure(unittest.TestCase):
         self.assertIn('copyBankValue(order.amount,copyStatus)',page)
         self.assertIn('prepareAvatar(f.elements.photo.files[0],{quality:.82})',page)
         self.assertEqual(page.count('StudioAutosave.createQueue('),4)
-        for component in ('student-diary','student-notes','workspace-and-students','study-source'):
+        for component in ('student-diary','student-notes','lesson-note-autosave','study-source'):
             js=(ROOT/'frontend/js'/f'{component}.js').read_text(encoding='utf-8')
             self.assertEqual(js.count('StudioAutosave.createQueue('),1,component)
         self.assertEqual(page.count('function openPdfSticky('),1)
@@ -1567,3 +1588,4 @@ class StudioStructure(unittest.TestCase):
             validate_middle_initial('H.J.')
         self.assertNotIn('id="signupMiddleField"',page)
         self.assertIn("'email','nickname','name','phone'",page)
+
