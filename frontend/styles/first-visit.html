@@ -399,7 +399,7 @@ html[data-loading] dialog::backdrop{opacity:0}
  :is(.header-menu-icon:not(img,:where(#studioHeaderMenuToggle *)),#studioBottomMenu>button>svg,#myLessonTabs button>svg,#lessonWorkspaceTabs button>svg,#profile button[data-profile-pane]>svg,[data-workspace-action]>[data-icon],svg.booking-page-title-icon,svg.reader-page-title-icon,svg.profile-page-title-icon,svg.pass-page-title-icon,svg.learning-page-title-icon,svg.availability-title-icon,svg.community-title-icon){
   box-sizing:border-box;background:var(--menu-tint,var(--studio-tint-gray));color:var(--menu-tint-ink,var(--studio-tint-gray-ink));border-radius:7px;padding:3px
  }
- #studioHeaderNav .studio-adaptive-menu button>svg.header-menu-icon{width:26px;height:26px;flex:0 0 26px}
+ #studioHeaderNav .studio-adaptive-menu button>svg.header-menu-icon{--studio-header-icon:26px}
  [data-workspace-action]>[data-icon]{display:grid;place-items:center;width:26px;height:26px;flex:none}
  [data-workspace-action]>[data-icon]::before{margin:0}
  :is(h1,h2)>svg[class$="title-icon"]{width:1.2em!important;height:1.2em!important;flex:none}

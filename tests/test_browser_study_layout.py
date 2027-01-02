@@ -4013,7 +4013,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         dialog = re.search(r'<dialog id="directDialog".*?</dialog>', shell, re.S).group()
         names = re.search(r'^const studentNameCollator=.*?^function compareStudentNames.*?$',
-                          (ROOT / 'frontend/js/workspace-and-students.js').read_text(), re.M | re.S).group()
+                          (ROOT / 'frontend/js/student-directory.js').read_text(), re.M | re.S).group()
         controller = STUDIO_DATES + names + '\n' + (ROOT / 'frontend/js/supplementary-03.js').read_text()
         fixtures = """
         <button id="directTeacherOpen">Open messages</button>
@@ -4275,8 +4275,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
         navigation = (ROOT / 'frontend/js/account-navigation.js').read_text()
         navigation = navigation[navigation.index('function selectProfilePane('):
                                 navigation.index("let profileReturn=")]
-        photos = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
-        photos = photos[photos.index('function studentAvatarName('):photos.index('let reviewPage=')]
+        photos = (ROOT / 'frontend/js/profile-avatar.js').read_text()
+        photos = photos[photos.index('function studentAvatarName('):]
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
             try:
@@ -6187,7 +6187,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
 
     def test_lesson_workspace_subtabs_preserve_routes_and_eligibility(self):
         markup=(ROOT/'frontend/pages/student-learning.html').read_text()
-        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT/'frontend/js/learning-navigation.js').read_text()
         core=workspace[workspace.index('function canViewMyNotes()'):workspace.index("$('#reviewPerksOpen').onclick")]
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True,executable_path=os.environ.get('STUDIO_CHROMIUM_PATH') or None)
@@ -6254,7 +6254,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         practice_tools=learning[learning.index('let passagePlayerId='):learning.index('function notebookPractice(')]
         selection_tools=learning[learning.index('// Floating notebook selection'):learning.index('function showStudentMaterial(')]
-        workspace=(ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT / 'frontend/js/speaking-workspace.js').read_text()
         note_tools=workspace[workspace.index('function speakingNotebook('):workspace.index('async function openSpeakingNotebookSource(')]
         fixture = """
         const canUseVocabulary=()=>true;
@@ -6986,7 +6986,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         booking=(ROOT/'frontend/pages/student-booking.html').read_text()
         source=learning_tools_source()
         controller=source[source.index('function selectNotebookPane('):source.index('function openReadAloud(')]
-        workspace=(ROOT/'frontend/js/workspace-and-students.js').read_text()
+        workspace=(ROOT/'frontend/js/learning-navigation.js').read_text()
         navigation=workspace[workspace.index('const inNotebook='):workspace.index('function paintLearningTabs(')]
         fixture=("const $=s=>document.querySelector(s);let activeInlineStudy=null;function suspendInlineStudy(){};"
                  "function activateMyLessonTab(){activeLearningTab='vocab'};function canViewMyNotes(){return true};"
@@ -8639,7 +8639,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
-        workspace = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        workspace = (ROOT / 'frontend/js/teacher-booking-actions.js').read_text()
         meeting = workspace[workspace.index('function validMeetUrl('):workspace.index('function adminBookingLine(')]
         notices = (ROOT / 'frontend/js/shared-notifications.js').read_text()
         for script in (ROOT / 'frontend/js').glob('*.js'):
@@ -9225,7 +9225,7 @@ class VocabularyPracticeLayout(unittest.TestCase):
         styles = ''.join((ROOT / path).read_text() for path in re.findall(
             r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', shell))
         reviews = (ROOT / 'frontend/pages/reviews.html').read_text()
-        hooks = (ROOT / 'frontend/js/workspace-and-students.js').read_text()
+        hooks = (ROOT / 'frontend/js/learning-navigation.js').read_text()
         callbacks = '\n'.join(line for line in hooks.splitlines()
                               if line.startswith(("$('#reviewPerksOpen').onclick",
                                                   "$('#reviewPerksClose').onclick")))
