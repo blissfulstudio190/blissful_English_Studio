@@ -20,7 +20,7 @@ function mountLessonNoteSpeech(parent,n,label,body){
   shadowing:!!english,shadowText:english,seek:true,externalReadingSize:true
  });
  tools.classList.add('lesson-note-speech');
- parent.append(notebookSelectionTools(roots,notebookOrigin('lesson_note',n.id)),tools);
+ parent.append(notebookSelectionTools(roots,notebookOrigin('lesson_note',n.id),{title:n.title}),tools);
 }
 // The student's version is stored apart from the original. Marks are drawn from
 // both texts and never saved: kept + added = after, kept + removed = before.

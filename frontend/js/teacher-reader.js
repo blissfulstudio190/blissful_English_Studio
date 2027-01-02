@@ -505,7 +505,7 @@
  compactStudyMedia.addEventListener('change',syncCompactReader);shallowStudyMedia.addEventListener('change',syncCompactReader);
  document.addEventListener('fullscreenchange',syncCompactReader);
  syncCompactReader();
- for(const [el,icon] of [[bookmarkButton,'bookmark'],[$r('readerPdfToggle'),'document'],[$r('readerTextView'),'text-view'],[$r('readerSavedAnnotations'),'notes-highlights'],[$r('readerSelectionPractice'),'plus']])studyIcon(el,icon);
+ for(const [el,icon] of [[bookmarkButton,'bookmark'],[$r('readerPdfToggle'),'document'],[$r('readerTextView'),'text-view'],[$r('readerSavedAnnotations'),'notes-highlights']])studyIcon(el,icon);
  // Preserve UTF-16 offsets by replacing only individual newline characters, never changing length.
  function displayText(p){const t=p?.text||'';if(flow.value==='original'||!['embedded','scan','ocr'].includes(p?.source))return t;return t.replace(/[^\n]+\n[^\n]+/g,block=>{const i=block.indexOf('\n'),a=block.slice(0,i),b=block.slice(i+1);return /\S/.test(a)&&/\S/.test(b)&&!/[\t]| {3,}/.test(a)&&!/[\t]| {3,}/.test(b)&&!/^\s*(?:[•▪*]|\d+[.)])\s/.test(b)&&!/[.!?:;]\s*$/.test(a)&&!/^\s*[-–—]/.test(b)?a+' '+b:block}).replace(/(?<=\S)\n(?=\S)/g,(m,at,all)=>{const a=all.slice(all.lastIndexOf('\n',at-1)+1,at),end=all.indexOf('\n',at+1),b=all.slice(at+1,end<0?all.length:end);return !/[.!?:;]\s*$/.test(a)&&!/[\t]| {3,}/.test(a+b)&&!/^\s*(?:[•▪*]|\d+[.)]|[-–—])/.test(b)?' ':m})}
  new MutationObserver(()=>{if(root.classList.contains('hidden')){resetSelectionActions();setPlacement('');setHighlightMode('');setAreaMode('');closeNotePopover();closePdfSticky(pdfPane);setFocus(false);setRepeat(false);clearAB();setSleep(0)}}).observe(root,{attributes:true,attributeFilter:['class']});
@@ -1648,27 +1648,27 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  }
  const saveVocab=$r('readerSelectionVocab'),selectionPractice=$r('readerSelectionPractice');
  const dictionary=$r('readerSelectionDictionary'),saveScrap=$r('readerSelectionScrap'),beginJournal=button('','secondary',null);
- for(const [control,kind] of [[saveVocab,'vocab'],[dictionary,'dictionary'],[saveScrap,'scrap']]){
-  notebookCaption(notebookAction(control,kind,control.getAttribute('aria-label'),true),kind);
+ for(const [control,kind] of [[saveVocab,'vocab'],[dictionary,'dictionary'],[saveScrap,'scrap'],[selectionPractice,'practice']]){
+  notebookCaption(notebookAction(control,kind,control.getAttribute('aria-label'),kind!=='practice'),kind);
  }
- const practiceCaption=make('span','notebook-caption','연습장');practiceCaption.setAttribute('aria-hidden','true');selectionPractice.append(practiceCaption);
  // What was just read can begin today's diary: the document's title and the chosen words.
  beginJournal.id='readerSelectionJournal';beginJournal.title='이 문장으로 일기 쓰기';beginJournal.setAttribute('aria-label',beginJournal.title);
  selectionPractice.before(beginJournal);beginJournal.append(teacherActionIcon('edit'));notebookCaption(beginJournal,'journal');
  let selectionTabEntered=false,selectionToolsRequested=false;
  // The toolbar stays in the document flow. Closing a selection must not discard
  // the independent source ranges used by the highlighter.
+ // One word goes to the vocabulary notebook or the dictionary; a phrase or sentence to the rest.
  function paintSelectionActions(){
   selectionActions.hidden=!pages.length||!selectedRange||!selectionToolsRequested||!documentTools.open;
-  const allowed=!!pages.length&&canUseVocabulary()&&!window.studioStudentPreview;
+  if(selectionActions.hidden)window.studioPractice?.close(selectionActions);
+  const allowed=!!pages.length&&canUseVocabulary()&&!window.studioStudentPreview,word=!/\s/.test(selectedText.trim());
   const ready=!!selectedRange;
-  for(const control of [saveVocab,saveScrap])control.hidden=!allowed;
-  saveVocab.disabled=!ready||!allowed||selectedText.length>200;
-  saveScrap.disabled=!ready||!allowed||selectedText.length>4000;
-  dictionary.disabled=!ready||selectedText.length>200;
-  selectionPractice.hidden=!window.studioPracticeNotebook?.permitted()||!ready||!(/\s/.test(selectedText.trim()));
-  selectionPractice.disabled=selectionPractice.hidden||selectedText.length>6000||!documentShadowRanges(selectedText).length;
-  beginJournal.hidden=!allowed||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
+  saveVocab.hidden=!allowed||!word;saveVocab.disabled=!ready||selectedText.length>200;
+  dictionary.hidden=!word;dictionary.disabled=!ready||selectedText.length>200;
+  saveScrap.hidden=!allowed||word;saveScrap.disabled=!ready||selectedText.length>4000;
+  selectionPractice.hidden=word||!window.studioPractice?.permitted();
+  selectionPractice.disabled=!ready||!window.studioPractice?.fits(selectedText);
+  beginJournal.hidden=!allowed||word||!window.StudioFlow?.writes();beginJournal.disabled=!ready||selectedText.length>500;
  }
  // The chosen words in either view, found by source position rather than by highlight.
  function selectedWords(){
@@ -1697,7 +1697,11 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
   if(selectedRange)resetSelectionActions();
   else if(documentTools.open&&!root.contains(event.target))documentTools.open=false;
  },true);
- selectionActions.addEventListener('click',event=>{if(event.target.closest('button'))resetSelectionActions()});
+ // Practice asks one more question in the same place. It closes the selection when it is done.
+ selectionActions.addEventListener('click',event=>{
+  const control=event.target.closest('button');
+  if(control&&control!==selectionPractice&&!control.closest('.practice-add-choice'))resetSelectionActions();
+ });
  function saveSelection(save){
   if(visible()&&canUseVocabulary()&&!window.studioStudentPreview&&selectedText)save(selectedText,null,readerNotebookOrigin(),{anchor:selectedWords()});
  }
@@ -1709,7 +1713,10 @@ function canIdleReaderSeek(){return visible()&&!busy&&!pending&&playingState==='
  };
  saveScrap.onclick=()=>saveSelection(openScrapSaveDialog);
  beginJournal.onclick=()=>saveSelection(text=>StudioFlow.begin(fileTitle,text.replace(/\s+/g,' ').trim()));
- selectionPractice.onclick=()=>{if(selectedRange&&selectedText&&!selectionPractice.disabled)window.studioPracticeNotebook?.capture(selectedText,fileTitle,pages[selectedRange.section]?.label||'Reader',report)};
+ selectionPractice.onclick=()=>{
+  if(!selectedRange||selectionPractice.disabled)return;
+  window.studioPractice.choose(selectionActions,{text:selectedText,title:fileTitle,origin:readerNotebookOrigin()},resetSelectionActions);
+ };
  saveVocab.onclick=()=>saveSelection(openVocabularySaveDialog);
  function showSelectedRange(text,start,end,highlightRanges=null,section=pageIndex){
   const p=pages[section];

@@ -459,7 +459,7 @@ function studyDockSettings(dock,host=dock.querySelector('.reader-dock-row,.reade
  let settings=dock.querySelector('.reader-dock-settings');
  if(!settings){
   settings=make('details','reader-dock-settings');settings.append(studyIcon(make('summary','','재생 설정'),dock.matches('.study-read-dock')?'settings':'chevron-down','재생 설정'));
-  if(dock.matches('.document-reader-dock,.reader-shadow-dock')){const panel=make('div','reader-settings-panel'+(dock.classList.contains('reader-shadow-dock')?' reader-shadow-settings-panel':''));settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
+  if(dock.matches('.document-reader-dock')){const panel=make('div','reader-settings-panel');settings.append(panel);anchorStudyDisclosure(settings,panel,{viewport:true})}
   host.append(settings);
  }
  return settings;

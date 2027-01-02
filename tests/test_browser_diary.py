@@ -1996,7 +1996,11 @@ class BrowserDiary(unittest.TestCase):
         let owner='teacher',student=null,admin=true,local=true,config={},currentStudioView='teacherReaderPage';
         const qaIdentity=()=>owner, canUseVocabulary=()=>owner.startsWith('student:');
         const publicPage=false;let practiceRows=[];
-        function showStudioViewDialog(d){d.showModal()}
+        const savedNotice=()=>{},studioDeletePending=()=>false,notebookSourceLabel=()=>'Reader',notebookItemOrigin=()=>({source_kind:'reader'});
+        function addPractice(text){
+          const host=make('div');host.style.cssText='position:fixed;top:0;left:0;z-index:99999';document.body.append(host);
+          studioPractice.choose(host,{text,title:'Practice',origin:{source_kind:'reader'}},()=>host.remove());
+        }
         function view(id,replace,options={}){
           if(currentStudioView==='shadowPracticePage'&&id!==currentStudioView)window.studioPracticeNotebook?.leave();
           if(currentStudioView==='teacherReaderPage'&&id!==currentStudioView)window.teacherReader?.stop();
@@ -2095,10 +2099,13 @@ class BrowserDiary(unittest.TestCase):
           throw Error('Unexpected real API: '+path)
         }
         async function learningApi(path,data){if(path==='shadow-practice'){
-          if(!data)return {items:practiceRows.filter(r=>r.account===owner)};
-          let row=practiceRows.find(r=>r.text===data.text&&r.account===owner);
-          if(!row){row={...data,id:'practice-'+practiceRows.length};practiceRows.push(row)}
-          return {id:row.id,saved:true};
+          if(!data)return {items:structuredClone(practiceRows.filter(r=>r.account===owner))};
+          let row=practiceRows.find(r=>data.id?r.id===data.id:r.text===data.text&&r.account===owner);
+          const saved=!!row;
+          if(!row){row={...data,id:'practice-'+practiceRows.length,title:'',status:'new',offset:0,touched:0,review_stage:0};practiceRows.push(row)}
+          if(data.action==='progress'){row.offset=data.offset;if(row.status==='new')row.status='active'}
+          if(data.action==='status')row.status=data.status;
+          return data.action==='add'?{id:row.id,saved}:{item:structuredClone(row)};
         }calls.push({path,data});if(path!=='pronunciation')throw Error('Unexpected provider');return data?{metrics:{accuracy:90,fluency:72,completeness:50},words:[{word:'Read',issue:'Omission'},{word:'extra',issue:'Insertion'},{word:'this',issue:'Mispronunciation'}],tips:['Read — 빠진 단어로 감지됐습니다.','extra — 원문에 없는 단어로 감지됐습니다.','this — 발음 연습이 필요합니다.']}:{enabled:true}}
         const confirmPronunciationTransfer=async()=>true,recordingWav=async()=> 'fake-wav';
         const gardenCredit=()=>{};
@@ -2128,7 +2135,7 @@ class BrowserDiary(unittest.TestCase):
                     page.add_script_tag(path=ROOT/'frontend/js/studio-dates.js')
                     page.add_script_tag(path=ROOT/'frontend/js/studio-autosave.js')
                     page.add_script_tag(path=str(ROOT/'frontend/js/reader-file-activity.js'))
-                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+(ROOT/'frontend/js/practice-notebook.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
+                    page.add_script_tag(content=harness+dropdown+(ROOT/'frontend/js/speech-engine.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-source.js').read_text(encoding='utf-8')+(ROOT/'frontend/js/study-runtime.js').read_text(encoding='utf-8')+'\n'.join(fragments)+''.join((ROOT/'frontend/js'/name).read_text(encoding='utf-8') for name in ('shadow-practice.js','practice-capture.js','practice-notebook.js'))+(ROOT/'frontend/js/teacher-reader.js').read_text(encoding='utf-8'))
                     self.assertEqual(errors,[])
                     page.evaluate("""role=>{owner=role;student=role==='teacher'?null:{id:'fixture'};admin=!student;window.teacherReader.open()}""",role)
                     expect(page.locator('#readerShadowToggle,#readerSelectionMistake')).to_have_count(0)
@@ -2251,7 +2258,7 @@ class BrowserDiary(unittest.TestCase):
                             self.assertEqual(len(positions),4,w)
                             for x,box in zip(positions,boxes[-4:]):
                                 self.assertAlmostEqual(x,box['left'],delta=1,msg=w)
-                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*(1 if page.locator('.reader-one-row').count() else 4),w)
+                        self.assertEqual([round(b['x']-a['right']) for a,b in zip(boxes,boxes[1:])],[4]*(0 if page.locator('.reader-one-row').count() else 3),w)
                         skips=page.locator('#readerTransport button.speech-skip:visible')
                         self.assertEqual(skips.count(),2,w)
                         self.assertTrue(skips.evaluate_all('els=>els.every(el=>el.scrollWidth<=el.clientWidth)'),w)
@@ -2558,8 +2565,8 @@ class BrowserDiary(unittest.TestCase):
                     if width<=760:
                         document_tools.locator('summary').first.click()
                     before=page.locator('#readerPaper').inner_html()
-                    page.evaluate("local=false;studioPracticeNotebook.capture(document.querySelector('#readerPaper').textContent,'Practice','Reader')")
-                    page.locator('#practiceAddAndOpen').click()
+                    page.evaluate("local=false;addPractice(document.querySelector('#readerPaper').textContent)")
+                    page.get_by_role('button',name='추가하고 바로 연습').click()
                     panel=page.locator('#practiceShadowPanel')
                     expect(panel).to_be_visible()
                     shadow_settings=panel.locator('.shadow-studio-settings')
@@ -2573,7 +2580,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.get_by_label('영어 음성')).to_be_visible()
                     expect(panel.get_by_label('재생 속도')).to_be_visible()
                     expect(panel.get_by_label('반복 듣기')).to_be_visible()
-                    auto_next=panel.get_by_label('녹음 재생 후 다음 구간')
+                    auto_next=panel.get_by_label('녹음 재생 후 다음 문장')
                     expect(auto_next).to_be_visible()
                     expect(auto_next).not_to_be_checked()
                     self.assertGreaterEqual(auto_next.locator('..').bounding_box()['height'],44)
@@ -2585,7 +2592,7 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('#learningToolsDialog')).not_to_be_visible()
                     panel.get_by_role('button',name='다음 연습 구간').click()
                     expect(panel.locator('.shadow-studio-sentence')).to_have_text('Read this.')
-                    self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
+                    self.assertEqual(panel.locator('.shadow-studio-sentence [data-offset]').first.get_attribute('data-offset'),'11')
                     self.assertEqual(page.locator('#readerPaper').inner_html(),before)
                     panel.get_by_role('button',name='녹음',exact=True).click()
                     expect(panel.get_by_role('button',name='정지',exact=True)).to_be_enabled()
@@ -2610,8 +2617,11 @@ class BrowserDiary(unittest.TestCase):
                         results=panel.locator('.reader-shadow-recording-results')
                         self.assertTrue(panel.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                         self.assertTrue(results.evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
-                        self.assertTrue(results.evaluate("e=>[...e.querySelectorAll('button')].every(b=>b.offsetHeight>=44)"))
-                        self.assertGreaterEqual(feedback.bounding_box()['y'],results.bounding_box()['y']+results.bounding_box()['height']-2)
+                        self.assertEqual(results.evaluate("e=>[...e.querySelectorAll('button')].filter(b=>b.offsetParent&&b.offsetHeight<44).map(b=>[b.outerHTML.slice(0,160),b.offsetHeight])"),[])
+                        # One card holds the take, its actions and then its feedback.
+                        take_actions=results.locator(':scope > .studio-action-group').bounding_box()
+                        self.assertGreaterEqual(feedback.bounding_box()['y'],take_actions['y']+take_actions['height']-2)
+                        expect(results.locator('.reader-pronunciation-body')).to_have_count(1)
                         self.assertGreaterEqual(feedback.locator('.pronunciation-tip-advice p').first.evaluate("e=>parseFloat(getComputedStyle(e).fontSize)"),16)
                         expect(page.locator('#teacherReaderPage')).to_be_hidden()
                     page.set_viewport_size(original_viewport)
@@ -2647,15 +2657,15 @@ class BrowserDiary(unittest.TestCase):
                     expect(panel.locator('.shadow-studio-history-list button')).to_have_count(2)
                     panel.locator('.shadow-studio-history-list button').first.click()
                     expect(feedback).to_be_visible()
-                    # Close from within the panel, not from behind the full-screen mobile surface.
-                    panel.get_by_role('button',name='쉐도잉 닫기').click()
+                    # Closing keeps the temporary takes until the page itself is left.
+                    page.get_by_role('button',name='연습 닫기').click()
                     expect(panel).to_be_hidden()
                     self.assertFalse(page.evaluate("CSS.highlights.has('studio-pronunciation-omitted')"))
                     self.assertEqual(page.evaluate('tracks'),0)
                     page.locator('#practiceItems article').first.get_by_role('button',name='연습하기').click()
                     expect(panel.locator('.shadow-segment-navigation')).to_contain_text('2 /')
                     expect(panel.locator('audio')).to_be_visible()
-                    panel.get_by_role('button',name='쉐도잉 닫기').click()
+                    page.get_by_role('button',name='연습 닫기').click()
                     expect(panel).to_be_hidden()
                     page.locator('#practiceBack').click()
                     page.evaluate('local=true')
@@ -2739,8 +2749,8 @@ class BrowserDiary(unittest.TestCase):
                     expect(page.locator('.study-mini-dock')).to_be_visible()
                     settings.locator(':scope > summary').click()
                     # Leaving a separate practice route during capture releases the microphone.
-                    page.evaluate("local=false;studioPracticeNotebook.capture('Read this.','Selected passage','Reader')")
-                    page.locator('#practiceAddAndOpen').click()
+                    page.evaluate("local=false;addPractice('Read this.')")
+                    page.get_by_role('button',name='추가하고 바로 연습').click()
                     expect(panel).to_be_visible()
                     panel.get_by_role('button',name='녹음',exact=True).click()
                     page.wait_for_function('tracks===1')
@@ -2990,9 +3000,9 @@ class BrowserDiary(unittest.TestCase):
                     assert_original_mode(True)
                     def shadow_round_trip(was_original):
                         set_tools(True)
-                        page.evaluate("local=false;studioPracticeNotebook.capture('Beta Gamma.','PDF practice','Reader')")
-                        page.locator('#practiceAddOnly').click()
-                        expect(page.locator('#practiceAddDialog')).not_to_be_visible()
+                        page.evaluate("local=false;addPractice('Beta Gamma.')")
+                        page.get_by_role('button',name='추가만 하기').click()
+                        expect(page.locator('.practice-add-choice')).to_have_count(0)
                         assert_original_mode(was_original)
                         expect(page.locator('#practiceShadowPanel')).to_be_hidden()
                         page.evaluate('local=true')

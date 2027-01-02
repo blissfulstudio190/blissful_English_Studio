@@ -84,18 +84,18 @@
 <button class="secondary" type="button" id="readerSelectionVocab" aria-label="단어장에 추가" title="단어장에 추가" aria-haspopup="dialog" disabled></button>
 <button class="secondary" type="button" id="readerSelectionDictionary" aria-label="사전" title="사전" aria-haspopup="dialog" disabled></button>
 <button class="secondary" type="button" id="readerSelectionScrap" aria-label="스크랩에 추가" title="스크랩에 추가" aria-haspopup="dialog" disabled></button>
-<button class="secondary" type="button" id="readerSelectionPractice" aria-label="쉐도잉 연습장에 추가" title="쉐도잉 연습장에 추가" aria-haspopup="dialog" disabled></button>
+<button class="secondary" type="button" id="readerSelectionPractice" aria-label="쉐도잉 연습장에 추가" title="쉐도잉 연습장에 추가" disabled></button>
 </div>
 <section id="readerAnnotations" aria-label="Notes &amp; Highlights" hidden><div id="readerAnnotationList"></div></section><div class="reader-pdf-pane" id="readerPdfPane" tabindex="-1" hidden><div id="readerPdfImages"></div></div><div class="reader-paper" id="readerPaper" tabindex="0">PDF, DOCX, TXT 문서를 열거나 텍스트를 붙여넣어 주세요.</div></div></div>
 <p id="readerStatus" class="tiny" role="status"></p>
 </div>
 </section>
 <section class="hidden" id="shadowPracticePage">
-<div class="hero"><div><h1 class="learning-page-title">연습장</h1></div><div class="board-actions"><button type="button" class="secondary" id="practiceBack">‹ 돌아가기</button></div></div>
-<div class="card" id="practiceNotebookList"><div class="notebook-heading"><h2>쉐도잉</h2><button type="button" class="secondary" id="practiceReaderOpen">Reader에서 추가</button></div><p id="practiceNotebookStatus" class="message" role="status"></p><div id="practiceItems" aria-live="polite"></div></div>
-<div class="card" id="practiceNotebookDetail" hidden><h2 id="practiceItemTitle"></h2><div id="practiceShadowPanel"></div></div>
+<div class="hero"><div><h1 class="learning-page-title">쉐도잉 연습장</h1></div><div class="board-actions"><button type="button" class="secondary" id="practiceBack">‹ 돌아가기</button></div></div>
+<div class="card" id="practiceNotebookList">
+<div class="practice-tools"><input type="search" id="practiceSearch" maxlength="100" autocomplete="off" placeholder="제목과 본문 검색" aria-label="연습 문장 검색"><button type="button" class="primary" id="practiceContinue" hidden>이어서 연습</button></div>
+<div class="practice-tools"><div class="studio-segments" id="practiceFilter" role="group" aria-label="연습 상태"><button type="button" class="secondary" data-practice-status="all" aria-pressed="true">전체</button><button type="button" class="secondary" data-practice-status="new" aria-pressed="false">미연습</button><button type="button" class="secondary" data-practice-status="active" aria-pressed="false">연습 중</button><button type="button" class="secondary" data-practice-status="done" aria-pressed="false">완료</button></div><button type="button" class="secondary" id="practiceReviewReset" aria-label="복습 단계 선택 해제" hidden></button></div>
+<details class="notebook-add-disclosure"><summary>문장 추가</summary><form id="practiceAddForm"><textarea name="text" lang="en" rows="3" maxlength="6000" required aria-label="연습할 영어 문장" placeholder="연습할 영어 문장"></textarea><button type="submit" class="primary">저장</button></form></details>
+<p id="practiceNotebookStatus" class="message" role="status"></p><div id="practiceItems"></div></div>
+<div class="card" id="practiceNotebookDetail" hidden><div class="practice-detail-heading"><h2 id="practiceItemTitle"></h2><span class="tiny" id="practicePosition"></span><button type="button" class="secondary" id="practiceDone" aria-pressed="false">완료</button><button type="button" class="secondary" id="practiceDetailClose" aria-label="연습 닫기" title="연습 닫기">✕</button></div><div id="practiceShadowPanel"></div><p id="practiceDetailStatus" class="message" role="status"></p><details id="practiceWhole"><summary>전체 글</summary><p lang="en"></p></details></div>
 </section>
-<dialog id="practiceAddDialog" class="studio-compact-dialog" aria-labelledby="practiceAddTitle">
-<h2 id="practiceAddTitle">쉐도잉 연습장에 추가</h2><p id="practiceAddSource" class="tiny"></p><p id="practiceAddText" lang="en"></p><p id="practiceAddStatus" role="status" class="message"></p>
-<div class="board-actions"><button type="button" class="secondary" id="practiceAddCancel">취소</button><button type="button" class="secondary" id="practiceAddOnly">추가만 하기</button><button type="button" class="primary" id="practiceAddAndOpen">추가하고 바로 연습</button></div>
-</dialog>

@@ -149,21 +149,25 @@
 
 <style id="reader-pronunciation-workspace">
 @media screen{
- #teacherReaderPage .reader-pronunciation-body:not([hidden]){display:grid;gap:12px;min-width:0;padding:12px;border:1px solid #d6d1e0;background:#fff;color:#1f2937;font-size:17px;line-height:1.7;overflow-wrap:anywhere}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-summary{grid-template-columns:minmax(0,1fr);gap:6px}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-comment{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
- #teacherReaderPage .reader-pronunciation-body :is(.pronunciation-tip-advice,.pronunciation-tip-advice p,.pronunciation-metric-detail p){font-size:17px;line-height:1.7;color:#253344}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-tip-words{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-kind{justify-self:start;font-size:16px;padding:3px 6px;border-radius:4px;background:#e9e6f1;color:#56416e}
- #teacherReaderPage .reader-pronunciation-body [data-kind=omitted]>.pronunciation-kind{background:#f8e1e2;color:#842d35}
- #teacherReaderPage .reader-pronunciation-body [data-kind=inserted]>.pronunciation-kind{background:#faefd4;color:#75521d}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-word{width:auto!important;max-width:100%;min-width:0;min-height:44px;padding:4px 8px;margin:0;background:white;color:#263c60;white-space:normal;overflow-wrap:anywhere}
- #teacherReaderPage .reader-pronunciation-body .pronunciation-word[aria-pressed=true]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
- #teacherReaderPage .pronunciation-word-tools:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0}
- #teacherReaderPage .pronunciation-word-tools .pronunciation-selected-word{min-width:0;overflow-wrap:anywhere;margin-right:auto}
- #teacherReaderPage .reader-paper::highlight(studio-pronunciation-omitted){text-decoration:underline wavy #ad343c;color:#842d35}
- #teacherReaderPage .reader-paper::highlight(studio-pronunciation-practice){text-decoration:underline dotted #365c91;color:#263c60}
- #teacherReaderPage .reader-paper::highlight(studio-pronunciation-current){background:#f6dba0;color:#20232a;text-decoration:underline #77521a}
+ #shadowPracticePage{
+  .reader-pronunciation-body:not([hidden]){display:grid;gap:12px;min-width:0;padding:12px;border:1px solid #d6d1e0;background:#fff;color:#1f2937;font-size:17px;line-height:1.7;overflow-wrap:anywhere}
+  .reader-pronunciation-body{
+   .pronunciation-summary{grid-template-columns:minmax(0,1fr);gap:6px}
+   .pronunciation-comment{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+   :is(.pronunciation-tip-advice,.pronunciation-tip-advice p,.pronunciation-metric-detail p){font-size:17px;line-height:1.7;color:#253344}
+   .pronunciation-tip-words{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+   .pronunciation-kind{justify-self:start;font-size:16px;padding:3px 6px;border-radius:4px;background:#e9e6f1;color:#56416e}
+   [data-kind=omitted]>.pronunciation-kind{background:#f8e1e2;color:#842d35}
+   [data-kind=inserted]>.pronunciation-kind{background:#faefd4;color:#75521d}
+   .pronunciation-word{width:auto!important;max-width:100%;min-width:0;min-height:44px;padding:4px 8px;margin:0;background:white;color:#263c60;white-space:normal;overflow-wrap:anywhere}
+   .pronunciation-word[aria-pressed=true]{background:var(--studio-nav-selected);color:var(--studio-nav-selected-ink)}
+  }
+  .pronunciation-word-tools:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:5px 0}
+  .pronunciation-word-tools .pronunciation-selected-word{min-width:0;overflow-wrap:anywhere;margin-right:auto}
+  .shadow-studio-sentence::highlight(studio-pronunciation-omitted){text-decoration:underline wavy #ad343c;color:#842d35}
+  .shadow-studio-sentence::highlight(studio-pronunciation-practice){text-decoration:underline dotted #365c91;color:#263c60}
+  .shadow-studio-sentence::highlight(studio-pronunciation-current){background:#f6dba0;color:#20232a;text-decoration:underline #77521a}
+ }
 }
 </style>
 

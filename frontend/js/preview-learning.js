@@ -265,6 +265,28 @@ function studioSampleLearning(state){
    }
    return candidates;
  }
+ // The same rules as studio_shadow_practice.py: one copy of a passage and one review step on its day.
+ function addPractice(data){
+   const passage=required(text(data.text)),key=passage.normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
+   if(passage.length>6000||!/[A-Za-z]/.test(passage)||shadowPractice.length>=300)return unavailable();
+   const prior=shadowPractice.find(r=>r.text_key===key);if(prior)return {id:prior.id,saved:true};
+   const row={id:nextId(),owner,text:passage,text_key:key,title:'',source_kind:'manual',...fields(data,['source_kind','source_id','source_page','source_title']),
+     offset:0,status:'new',touched:0,review_stage:0,last_review:'',next_review:dateAt(1),created:now()};
+   shadowPractice.unshift(row);return {id:row.id,saved:false};
+ }
+ function changePractice(row,data){
+   if(data.action==='rename')return Object.assign(row,{title:text(data.title)});
+   if(data.action==='status')Object.assign(row,{status:data.status},data.status==='done'?{offset:0}:{});
+   else if(data.action==='progress'){
+     row.offset=data.offset??row.offset;
+     if(row.status==='new'&&(row.offset||data.practiced))row.status='active';
+     if(data.practiced){
+       row.last_review=today;
+       if(row.review_stage<4&&row.next_review<=today){row.review_stage++;row.next_review=row.review_stage===4?'':dateAt([1,7,21,30][row.review_stage])}
+     }
+   }else return unavailable();
+   return Object.assign(row,{touched:now()});
+ }
  function saveCorrections(candidates,keys,source){
    let saved=0;
    for(const item of candidates){
@@ -318,7 +340,7 @@ function studioSampleLearning(state){
    return Object.assign(info,{tasks:snapshot.items,task_groups:snapshot.groups,task_history:snapshot.history||null,vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
      has_speaking_results:true,
      reviewed_today:[...vocab,...mistakes].some(r=>r.last_review===today)||!!homework.completed,
-     review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
+     review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes),practice:cohorts(shadowPractice)},progress:month,
      progress_starts:starts,progress_default:dateAt(1).endsWith('-01')?'month':weekday===0?'this_week':'today',encouragements:state.encouragements||{},
      progress_periods:{today:progress(today),this_week:progress(starts.this_week),week,month,all,months_1:rollingPeriod(1),months_3:rollingPeriod(3),
        months_6:rollingPeriod(6),months_12:rollingPeriod(12),
@@ -346,22 +368,12 @@ function studioSampleLearning(state){
     case 'studio/workspace':if(!write)return {items:notes,students:[],adjustments:[],code:'SAMPLE'};break;
     case 'studio/action':if(write)return notebook(data);break;
     case 'studio/shadow-practice':{
-      if(!write)return {items:copy(shadowPractice)};
+      if(!write)return {items:copy(shadowPractice.filter(r=>inPeriod(r,input.period||'all')))};
       if(data.account!=='student:'+owner)return unavailable();
-      if(data.action==='add'){
-        const excerpt=text(data.text),title=text(data.title),source=text(data.source);
-        if(!excerpt||excerpt.length>6000||!/[A-Za-z]/.test(excerpt))return unavailable();
-        const prior=shadowPractice.find(r=>r.text===excerpt&&r.title===title&&r.source===source);
-        if(prior)return {id:prior.id,saved:true};
-        if(shadowPractice.length>=300)return unavailable();
-        const row={id:nextId(),owner,text:excerpt,title,source,created:now()};shadowPractice.unshift(row);
-        return {id:row.id,saved:false};
-      }
-      if(data.action==='delete'){
-        const i=shadowPractice.findIndex(r=>r.id===data.id);if(i<0)return unavailable();
-        shadowPractice.splice(i,1);return {ok:true};
-      }
-      return unavailable();
+      if(data.action==='add')return addPractice(data);
+      const row=required(shadowPractice.find(r=>r.id===data.id));
+      if(data.action==='delete'){shadowPractice.splice(shadowPractice.indexOf(row),1);return {ok:true}}
+      return {item:copy(changePractice(row,data))};
     }
     case 'studio/garden':{
       if(write&&data.look){state.gardenPreferences.look={...state.gardenPreferences.look,...data.look};return {...state.garden(),...state.gardenPreferences,awarded:false}}

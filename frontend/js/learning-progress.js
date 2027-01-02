@@ -524,7 +524,7 @@ $('#myProgressPeriod')?.addEventListener('click',event=>{
  paintProgress();paintReviewPath();
  const menu=$('#myProgressMenu');if(menu){menu.open=false;menu.querySelector('summary').focus({preventScroll:true})}
 });
-// Shared 5R tracker and labels; the two review stores keep their own schedules.
+// Shared 5R tracker and labels; each review store keeps its own schedule.
 const reviewStages=Object.freeze([
  {number:'①',name:'Review',description:'첫 복습'},
  {number:'②',name:'Reiterate',description:'반복 복습'},
@@ -574,7 +574,7 @@ function paintMistakeProgress(snapshot,cohorts){
  const box=make('section'),header=make('div','progress-summary-head'),controls=make('div','review-period-controls'),tracker=make('div');
  box.id='mistakeProgress';
  const kinds=make('div','studio-segments');kinds.setAttribute('role','group');kinds.setAttribute('aria-label','복습 노트');
- for(const [key,label] of [['vocab','단어장'],['mistake','오답노트']])if(groups[key]){
+ for(const [key,label] of [['vocab','단어장'],['mistake','오답노트'],['practice','연습장']])if(groups[key]){
   // The same notebook icons as Reader. The name stays available to assistive technology.
   const choice=notebookAction(button('','secondary',()=>{reviewProgressKind=key;paint()}),key,label);
   choice.dataset.reviewKind=key;kinds.append(choice);
@@ -593,7 +593,8 @@ function paintMistakeProgress(snapshot,cohorts){
   // A past month without saved items is empty, not all records.
   const period=reviewProgressMonth||(group[progressPeriod]||/^\d{4}-/.test(progressPeriod)?progressPeriod:'all');
   tracker.replaceChildren(reviewStageTracker(group[period]||[0,0,0,0,0],index=>{
-   if(reviewProgressKind==='vocab')void window.StudioLearningInsights?.review(index,period);
+   if(reviewProgressKind==='practice')window.studioPracticeNotebook?.open({practiceReview:{stage:index,period}});
+   else if(reviewProgressKind==='vocab')void window.StudioLearningInsights?.review(index,period);
    else void openMyMistakes('',String(index),period);
   }));
  }

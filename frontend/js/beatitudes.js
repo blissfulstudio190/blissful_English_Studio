@@ -82,7 +82,7 @@ function dailyPostCard(p,open=false,slide=0){const card=make('article','daily-po
  if(!open)pictures.querySelector('.post-slides-track').addEventListener('click',()=>{if(matchMedia('(min-width:901px)').matches)toggle()})}if(p.studio_video&&!local){const video=regularPostPlayer(p,'daily');video.addEventListener('play',()=>document.dispatchEvent(new Event('studio:study-playback')));card.append(video)}addPostMusic(card,p,open);const actions=make('div','daily-actions');if(p.published&&(!open||!canCommentOnPosts()))actions.append(boardTalk(p,false,true).toggle);const slides=card.querySelector(':scope > .post-slides');if(!slides&&canUseVocabulary()&&p.published)meta.append(keptPostBookmark(p,scrapBookmark(control=>saveDailyScrap(p,control),!!p.scrapped)));
 if(open&&!slides&&p.published&&!local&&canUseVocabulary()&&studioLearningInteractive()&&scrapLessonCuts(p).length)card.append(cover?postStudyButton(p,'secondary pdf-study-action'):scrapWholeButton(p.id,p.title,'secondary'));
 if(open&&(p.content?.trim()||p.slides?.some(s=>s.text||s.words?.length)||cover&&p.pdf_cuts?.some(c=>c.text?.trim()))&&(canUseVocabulary()||qaIdentity()==='teacher')){
- if(canUseVocabulary()&&p.published)card.append(notebookSelectionTools([body],notebookOrigin('toofish',p.id),{vocabularyOnly:true}));
+ if((canUseVocabulary()||window.studioPractice.permitted())&&p.published)card.append(notebookSelectionTools([body],notebookOrigin('toofish',p.id),{vocabularyOnly:true,title:p.title}));
  const practice=slides?{
   selectionRoots:()=>[body,...slides.words?.querySelectorAll('.post-word-text strong')||[]],
   text:()=>{

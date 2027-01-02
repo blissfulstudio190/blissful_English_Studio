@@ -1494,7 +1494,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         expect(menu).to_be_visible()
         menu.click()
         expect(bar).to_be_visible()
-        expect(bar.locator('button:enabled').first).to_be_visible()
+        expect(bar.locator('button:enabled:visible').first).to_be_visible()
 
     def assert_reader_selection_place(self, bar):
         """The action group fits inside the explicit existing document tools menu."""
@@ -1611,7 +1611,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         expect(vocab).to_have_accessible_name('단어장에 추가')
                         self.assertEqual(vocab.evaluate("b => getComputedStyle(b, '::before').content"), '"+"')
                         expect(vocab.locator('svg')).to_be_visible()
-                        self.assert_notebook_icons(bar, ['vocab', 'mistake', 'dictionary', 'scrap'], captions=True)
+                        self.assert_notebook_icons(bar, ['vocab', 'dictionary'], captions=True)
                         self.assert_reader_selection_place(bar)
                         self.assertTrue(vocab.evaluate('''button => {
                             const r = button.getBoundingClientRect();
@@ -1636,12 +1636,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             select()
                             self.open_reader_selection_menu(page)
                             vocab.tap()
-                            expression = 'alternatives'
                         else:
+                            # Several words are a passage, not a vocabulary entry.
                             word.drag_to(words.last)
                             self.open_reader_selection_menu(page)
+                            expect(vocab).to_be_hidden()
+                            expect(page.locator('#readerSelectionPractice')).to_be_visible()
+                            page.keyboard.press('Escape')
+                            select()
+                            self.open_reader_selection_menu(page)
                             vocab.click()
-                            expression = 'alternatives today'
+                        expression = 'alternatives'
                         dialog = page.locator('dialog.notebook-save-dialog')
                         expect(dialog.locator('input')).to_have_value(expression)
                         dialog.get_by_role('button', name='저장', exact=True).click()
@@ -1881,65 +1886,241 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
-    def test_reader_selected_sentence_moves_to_private_practice_notebook(self):
-        text = 'We came across a quiet garden. Another sentence.'
+    def practice_server(self, owner='student-example'):
+        """The real practice rules over a synthetic in-memory database."""
+        import sqlite3
+        from datetime import datetime, timedelta, timezone
+        from studio_shadow_practice import practice_items, update_practice
+        db = sqlite3.connect(':memory:', check_same_thread=False)
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        db.execute('CREATE TABLE studio_items(id TEXT PRIMARY KEY, kind TEXT, owner TEXT, payload TEXT, created REAL)')
+
+        def source(_db, _owner, data, restricted):
+            return {k: data[k] for k in ('source_kind', 'source_id', 'source_page') if k in data}
+
+        def change(**data):
+            return update_practice(db, owner, dict(dict(account='student:' + owner), **data),
+                                   datetime.now(timezone(timedelta(hours=9))), source)
+        return (lambda: practice_items(db, owner)), change
+
+    # Counts live microphones and recording URLs, without a real microphone.
+    PRACTICE_AUDIO = """(()=>{
+      window.micTracks=0;const urls=new Set();window.liveUrls=()=>urls.size;
+      const create=URL.createObjectURL.bind(URL),revoke=URL.revokeObjectURL.bind(URL);
+      URL.createObjectURL=blob=>{const url=create(blob);if(blob.type==='audio/synthetic')urls.add(url);return url};
+      URL.revokeObjectURL=url=>{urls.delete(url);revoke(url)};
+      Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{addEventListener(){},enumerateDevices:async()=>[],
+        getUserMedia:async()=>{micTracks++;let live=true;return {getTracks:()=>[{stop(){if(live){live=false;micTracks--}}}]}}}});
+      window.MediaRecorder=class{constructor(){this.state='inactive';this.mimeType='audio/synthetic'}start(){this.state='recording'}
+        stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['x'.repeat(200)],{type:'audio/synthetic'})});this.onstop?.()})}};
+    })()"""
+
+    def open_practice_reader(self, browser, text, server, calls=None, **context):
+        items, change = server
         item = dict(id='saved-example', name='A walk', filename='Story.txt', size=len(text), accessed=int(time.time()))
-        for width, height in ((390, 844), (1366, 850)):
-            saved = []
-            def on_api(path, request):
-                if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
-                    return dict(item, pages=[dict(page=1, text=text, source='text')])
-                if path == '/api/studio/shadow-practice':
-                    if request.method == 'GET':
-                        return dict(items=saved)
-                    data = request.post_data_json
-                    assert data['account'] == 'student:student-example'
-                    if data['action'] == 'add':
-                        existing = next((r for r in saved if r['text'] == data['text']), None)
-                        if existing:
-                            return dict(id=existing['id'], saved=True)
-                        saved.append(dict(data, id=str(len(saved)+1)))
-                        return dict(id=saved[-1]['id'], saved=False)
-                    if data['action'] == 'delete':
-                        saved[:] = [r for r in saved if r['id'] != data['id']]
-                        return dict(ok=True)
-            with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
-                page = self.open_reader_page(browser,[item],on_api,viewport=dict(width=width,height=height))
-                errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+
+        def on_api(path, request):
+            if calls is not None and request.method == 'POST':
+                calls.append(path)
+            if path == '/api/reader/library' and request.method == 'POST' and request.post_data_json['action'] == 'open':
+                return dict(item, pages=[dict(page=1, text=text, source='text')])
+            if path == '/api/studio/shadow-practice':
+                return dict(items=items()) if request.method == 'GET' else change(**request.post_data_json)
+
+        class Practice:
+            @staticmethod
+            def new_page(**options):
+                page = browser.new_page(**options)
+                page.add_init_script(self.PRACTICE_AUDIO)
+                return page
+        return self.open_reader_page(Practice, [item], on_api, **context)
+
+    def test_reader_word_and_sentence_tools_and_both_practice_choices(self):
+        text = 'We came across a quiet garden. Another sentence.'
+        for width, height in ((320, 700), (390, 844), (844, 390), (1366, 850)):
+            server = items, change = self.practice_server()
+            with self.subTest(width=width), sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+                page = self.open_practice_reader(browser, text, server, viewport=dict(width=width, height=height))
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
                 page.locator('.reader-library-document').click()
                 expect(page.locator('#readerShadowPanel,#readerShadowToggle,#readerSelectionMistake')).to_have_count(0)
-                words=page.locator('#readerPaper [data-offset]')
+                bar = page.locator('#readerSelectionActions')
+                words = page.locator('#readerPaper [data-offset]')
+                names = lambda: bar.locator(':scope > button:visible').evaluate_all('all=>all.map(b=>b.innerText.trim())')
+
                 def select_sentence():
                     words.nth(0).evaluate("""el=>{const words=el.closest('#readerPaper').querySelectorAll('[data-offset]');
                       const range=document.createRange();range.setStartBefore(words[0]);range.setEndAfter(words[5]);
                       getSelection().removeAllRanges();getSelection().addRange(range)}""")
+                    # Selecting alone shows nothing. Only the document menu does.
+                    page.wait_for_timeout(100)
                     self.open_reader_selection_menu(page)
-                    page.locator('#readerSelectionPractice').click()
-                    expect(page.locator('#practiceAddDialog')).to_be_visible()
                 words.first.click()
                 self.open_reader_selection_menu(page)
-                expect(page.locator('#readerSelectionPractice')).to_be_hidden()
+                self.assertEqual(names(), ['단어장', '사전'])
                 page.keyboard.press('Escape')
                 select_sentence()
-                expect(page.locator('#practiceAddText')).to_contain_text('We came across a quiet garden')
-                page.locator('#practiceAddOnly').click()
-                expect(page.locator('#practiceAddDialog')).not_to_be_visible()
+                self.assertEqual(names(), ['스크랩', '일기', '연습장'])
+                self.assert_reader_selection_place(bar)
+                page.locator('#readerSelectionPractice').click()
+                # The choice takes the buttons' own place, without a dialog.
+                self.assertEqual(names(), [])
+                expect(page.locator('dialog:modal')).to_have_count(0)
+                choices = bar.locator('.practice-add-choice button')
+                expect(choices).to_have_text(['추가만 하기', '추가하고 바로 연습'])
+                self.assert_reader_selection_place(bar)
+                self.assertTrue(all(h >= 44 for h in choices.evaluate_all('all=>all.map(b=>b.offsetHeight)')))
+                choices.first.press('Escape')
+                self.assertEqual(names(), ['스크랩', '일기', '연습장'])
+                self.assertEqual(items(), [])
+                page.locator('#readerSelectionPractice').click()
+                choices.first.click()
+                expect(bar).to_be_hidden()
                 expect(page.locator('#teacherReaderPage')).to_be_visible()
-                self.assertEqual(len(saved),1)
+                row, = items()
+                self.assertEqual((row['text'], row['source_kind'], row['source_id'], row['source_title']),
+                                 ('We came across a quiet garden', 'reader', 'saved-example', 'A walk'))
                 select_sentence()
-                page.locator('#practiceAddAndOpen').click()
-                expect(page.locator('#shadowPracticePage')).to_be_visible()
-                expect(page.locator('#teacherReaderPage')).not_to_be_visible()
+                page.locator('#readerSelectionPractice').click()
+                choices.last.click()
                 expect(page.locator('#practiceShadowPanel .practice-record')).to_be_visible()
-                self.assertEqual(len(saved),1)
-                for selector in ('#practiceShadowPanel','.reader-shadow-dock','.shadow-studio-record'):
-                    self.assertTrue(page.locator(selector).evaluate('e=>e.scrollWidth<=e.clientWidth+2'),selector)
-                page.get_by_role('button',name='쉐도잉 닫기').click()
-                expect(page.locator('#practiceItems article')).to_have_count(1)
-                page.reload()
-                expect(page.locator('#practiceItems article')).to_have_count(1)
-                self.assertEqual(errors,[])
-                page.close()
+                expect(page.locator('#teacherReaderPage')).to_be_hidden()
+                self.assertEqual(len(items()), 1)
+                page.locator('#practiceBack').click()
+                expect(page.locator('#readerPaper')).to_contain_text('We came across')
+                self.assertEqual(errors, [])
+
+    def test_practice_notebook_search_filters_order_and_progress(self):
+        long = 'I keep a short diary. It helps me remember new words. I read it again on Sunday.'
+        for width, height in ((320, 700), (390, 844), (844, 390), (1366, 850)):
+            server = items, change = self.practice_server()
+            change(action='add', text='That makes sense.', source_kind='toofish', source_id='post', source_title='Everyday English')
+            change(action='add', text=long, source_kind='journal')
+            finished = change(action='add', text='Could you say that again?', source_kind='lesson_note', source_title='Lesson 12')['id']
+            change(action='status', id=finished, status='done')
+            calls = []
+            with self.subTest(width=width), sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+                page = self.open_practice_reader(browser, long, server, calls, viewport=dict(width=width, height=height))
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.evaluate('studioPracticeNotebook.open()')
+                cards, box = page.locator('#practiceItems article'), page.get_by_role('searchbox', name='연습 문장 검색')
+                expect(cards).to_have_count(3)
+                expect(page.locator('.practice-group > h3')).to_have_count(3)
+                box.fill('lesson 12')
+                expect(cards).to_have_count(1)
+                box.fill('MAKES sense')
+                expect(cards).to_contain_text(['That makes sense.'])
+                box.fill('')
+                choose = lambda name: page.locator('#practiceFilter').get_by_role('button', name=name, exact=True).click()
+                for name, count in (('미연습', 2), ('연습 중', 0), ('완료', 1), ('전체', 3)):
+                    choose(name)
+                    expect(cards).to_have_count(count)
+                fits = "e=>e.scrollWidth<=e.clientWidth+1"
+                self.assertTrue(page.locator('#shadowPracticePage').evaluate(fits))
+                # Adding by hand, twice, keeps one copy.
+                page.get_by_text('문장 추가', exact=True).click()
+                for _ in range(2):
+                    page.get_by_role('textbox', name='연습할 영어 문장').fill('See you next week.')
+                    page.locator('#practiceAddForm [type=submit]').click()
+                    expect(cards).to_have_count(4)
+                    expect(page.get_by_role('textbox', name='연습할 영어 문장')).to_have_value('')
+                page.get_by_text('문장 추가', exact=True).click()
+                card = cards.filter(has_text='See you next week.')
+                # Rename and delete stay inside the small menu.
+                expect(page.get_by_role('button', name='이름 변경')).to_have_count(0)
+                card.locator('.notebook-mistake-menu summary').click()
+                page.get_by_role('button', name='이름 변경').click()
+                card.get_by_role('textbox', name='이름').fill('Goodbye')
+                card.get_by_role('button', name='저장').click()
+                expect(card.locator('h4')).to_have_text('Goodbye')
+                card.locator('.notebook-mistake-menu summary').click()
+                page.get_by_role('button', name='삭제', exact=True).click()
+                expect(cards).to_have_count(3)
+                page.locator('#studioToast button').click()
+                expect(cards).to_have_count(4)
+                self.assertEqual(len(items()), 4)
+
+                # Practise through one passage and on to the next. Nothing scrolls or moves by itself.
+                page.get_by_role('button', name='이어서 연습').click()
+                sentence, record = page.locator('.shadow-studio-sentence'), page.locator('.practice-record')
+                expect(sentence).to_have_text('See you next week.')
+                page.locator('#practiceDetailClose').click()
+                cards.filter(has_text='I keep a short diary').get_by_role('button', name='연습하기').click()
+                expect(sentence).to_have_text('I keep a short diary.')
+                expect(record).to_be_in_viewport()
+                where = "()=>[scrollY,...['.shadow-studio-sentence','.practice-record','.shadow-studio-next'].flatMap(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height]})].map(Math.round)"
+                before = page.evaluate(where)
+                record.click()
+                expect(record).to_have_text('녹음 종료')
+                page.wait_for_timeout(2100)
+                self.assertEqual(page.evaluate(where), before)
+                record.click()
+                expect(page.locator('.reader-shadow-recording-results')).to_be_visible()
+                self.assertEqual(page.evaluate(where), before)
+                expect(record).to_be_focused()
+                self.assertTrue(page.locator('#practiceNotebookDetail').evaluate(fits))
+                overlap = page.locator('#practiceShadowPanel button:visible').evaluate_all("""all=>all.some((a,i)=>all.slice(i+1).some(b=>{
+                  const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();
+                  return x.left<y.right-1&&y.left<x.right-1&&x.top<y.bottom-1&&y.top<x.bottom-1}))""")
+                self.assertFalse(overlap)
+                # Recording alone never asks for an assessment.
+                self.assertFalse([c for c in calls if 'pronunciation' in c])
+                forward = page.locator('.shadow-studio-next')
+                forward.click()
+                expect(sentence).to_have_text('It helps me remember new words.')
+                expect(forward).to_be_focused()
+                page.wait_for_function('micTracks===0')
+                row = next(r for r in items() if r['text'] == long)
+                self.assertEqual((row['status'], row['offset']), ('active', long.index('It helps')))
+
+                # A second device continues from the same sentence.
+                other = self.open_practice_reader(browser, long, server, viewport=dict(width=width, height=height))
+                other.evaluate('studioPracticeNotebook.open()')
+                other.get_by_role('button', name='이어서 연습').click()
+                expect(other.locator('.shadow-studio-sentence')).to_have_text('It helps me remember new words.')
+                other.close()
+
+                forward.click()
+                forward.click()
+                expect(sentence).to_have_text('That makes sense.')
+                row = next(r for r in items() if r['text'] == long)
+                self.assertEqual((row['status'], row['offset']), ('done', 0))
+                expect(forward).to_have_text('마치기')
+                forward.click()
+                expect(cards).to_have_count(4)
+                choose('완료')
+                expect(cards).to_have_count(2)
+                self.assertEqual(errors, [])
+
+    def test_leaving_practice_releases_the_microphone_and_every_recording(self):
+        server = items, change = self.practice_server()
+        change(action='add', text='Read this sentence aloud.')
+        with sync_playwright() as p, p.chromium.launch(headless=True, executable_path=os.getenv('STUDIO_CHROMIUM_PATH') or None) as browser:
+            page = self.open_practice_reader(browser, 'Read this.', server, viewport=dict(width=390, height=844))
+            page.evaluate('studioPracticeNotebook.open()')
+            record = page.locator('.practice-record')
+            start = lambda: page.locator('#practiceItems').get_by_role('button', name='연습하기').click()
+            start()
+            record.click()
+            page.wait_for_function('micTracks===1')
+            record.click()
+            page.wait_for_function('micTracks===0&&liveUrls()===1')
+            record.click()
+            page.wait_for_function('micTracks===1')
+            page.evaluate("view('myLessons')")
+            page.wait_for_function('micTracks===0&&liveUrls()===0')
+            expect(page.locator('#practiceShadowPanel audio')).to_have_count(0)
+            # The takes of the last visit are gone.
+            page.evaluate('studioPracticeNotebook.open()')
+            start()
+            expect(record).to_have_text('녹음')
+            # Another account on the same page never sees the list.
+            page.evaluate("student={...student,id:'someone-else'};syncNav()")
+            expect(page.locator('#practiceItems article')).to_have_count(0)
+            expect(page.locator('#practiceShadowPanel audio')).to_have_count(0)
 
     def test_reader_selection_saves_only_after_explicit_document_menu(self):
         """A saved text or original PDF should use the same actions, even on a collapsed phone."""
@@ -1975,7 +2156,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 word.click()
                 self.open_reader_selection_menu(page)
                 actions=tools.locator('button:visible')
-                for index,name in enumerate(('단어장에 추가','사전','스크랩에 추가','이 문장으로 일기 쓰기')):
+                expect(actions).to_have_count(2)
+                for index,name in enumerate(('단어장에 추가','사전')):
                     expect(actions.nth(index)).to_have_accessible_name(name)
                 page.locator('.reader-mobile-tools > summary').click()
                 expect(tools).to_be_hidden()
@@ -1987,8 +2169,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate('zoom=>document.body.style.zoom=zoom',scale)
                     word.tap() if width<=390 else word.click()
                     self.open_reader_selection_menu(page)
-                    expect(tools.locator('button:visible:enabled')).to_have_count(4)
-                    self.assert_notebook_icons(tools, ['vocab', 'dictionary', 'scrap'], captions=True)
+                    expect(tools.locator('button:visible:enabled')).to_have_count(2)
+                    self.assert_notebook_icons(tools, ['vocab', 'dictionary'], captions=True)
                     self.assert_reader_selection_place(tools)
                     self.assertTrue(tools.evaluate("""el=>[...el.querySelectorAll('button:not([hidden])')].every(b=>{
                         const r=b.getBoundingClientRect();
@@ -2025,11 +2207,12 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.keyboard.press('Escape')
                 self.assert_reader_selection_idle(tools)
                 expect(page.locator('#readerFocusToggle')).to_have_attribute('aria-pressed','true')
-                page.evaluate("""()=>{
+                select_phrase=lambda:page.evaluate("""()=>{
                     const words=document.querySelectorAll('#readerPaper [data-offset]'), range=document.createRange();
                     range.setStartBefore(words[1]);range.setEndAfter(words[2]);
                     getSelection().removeAllRanges();getSelection().addRange(range);
                 }""")
+                select_phrase()
                 save('#readerSelectionScrap','text','came across','reader','saved-example')
                 page.locator('#readerFocusToggle').click()
                 page.evaluate("""()=>teacherReader.importFile(new File(['example'],'Lesson.pdf'),null,{materialId:'lesson'})""")
@@ -2039,15 +2222,15 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 pdf_words.nth(1).tap()
                 expect(tools.locator('#readerSelectionVocab')).to_be_enabled()
                 save('#readerSelectionVocab','expression','came','material','lesson')
-                pdf_words.nth(1).hover();page.mouse.down();pdf_words.nth(2).hover();page.mouse.up()
+                pdf_words.nth(1).tap()
                 self.open_reader_selection_menu(page)
                 tools.locator('#readerSelectionDictionary').click()
                 popup=page.locator('.studio-dictionary')
-                expect(popup.get_by_role('searchbox')).to_have_value('came across')
+                expect(popup.get_by_role('searchbox')).to_have_value('came')
                 expect(popup.get_by_role('link',name='영한사전')).to_be_visible()
                 self.assertTrue(page.evaluate("""()=>{
                     const p=document.querySelector('.studio-dictionary').getBoundingClientRect();
-                    return [...document.querySelectorAll('#readerPdfImages .reader-pdf-word')].slice(1,3).every(word=>{
+                    return [...document.querySelectorAll('#readerPdfImages .reader-pdf-word')].slice(1,2).every(word=>{
                         const w=word.getBoundingClientRect();
                         return p.right<=w.left||p.left>=w.right||p.bottom<=w.top||p.top>=w.bottom});
                 }"""))
@@ -2057,8 +2240,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 self.assertEqual(writes[-1]['source_page'],1)
                 page.evaluate("""()=>teacherReader.importFile(new File(['example'],'Body.txt'),null,
                     {origin:notebookOrigin('lesson_note','note'),fromBody:true})""")
-                word.click()
-                save('button[aria-label="스크랩에 추가"]','text','garden','lesson_note','note')
+                expect(word).to_be_visible()
+                select_phrase()
+                save('button[aria-label="스크랩에 추가"]','text','came across','lesson_note','note')
                 self.assertNotIn('source_page',writes[-1])
                 self.assertEqual(errors,[])
             finally:

@@ -2675,11 +2675,11 @@ test('a study word is found in its sentence in whatever form the story uses',()=
  assert.deepEqual([last.word.expression,last.sentence],['sneeze','']);
 });
 
-// Exercise the Reader's real controller without a physical microphone or a
+// Exercise the real practice controller without a physical microphone or a
 // Playwright download. The populated browser regression checks the CSS/DOM.
-test('Reader Shadowing retains takes, coalesces assessment, supports retry, and cleans up on close',async()=>{
- const js=readFileSync(new URL('../frontend/js/passage-practice.js',import.meta.url),'utf8');
- const controller=js.slice(js.indexOf('function openReaderShadowing('));
+test('the practice engine retains takes, coalesces assessment, supports retry, and cleans up on close',async()=>{
+ const js=readFileSync(new URL('../frontend/js/shadow-practice.js',import.meta.url),'utf8');
+ const controller=js.slice(js.indexOf('const shadowTakeLimit='));
  const speech=readFileSync(new URL('../frontend/js/study-speech.js',import.meta.url),'utf8'),transportSource=speech.slice(speech.indexOf('function createStudyTransport('));
  class Element {
   constructor(tag,cls='',text=''){this.tag=tag;this.className=cls;this.textContent=text;this.children=[];this.attrs={};this.dataset={};this.events={};this.hidden=false;this.paused=true;this.isConnected=true;this.value='';this.ended=false;this.reveals=0;}
@@ -2713,14 +2713,15 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
   paintSpeechPlaybackButton(){},toggleSpeechPlayback(){},paintRecordButton:(b,recording,again)=>{b.textContent=recording?'녹음 종료':again?'다시 녹음':'녹음';b.setAttribute('aria-label',b.textContent)},
   createStudyRecorder:(_,options)=>recorder={state:'inactive',async start(valid,prepare,finish){if(nextGrant){const grant=nextGrant;nextGrant=null;await grant}if(!valid())return false;prepare();this.state='recording';this.finish=finish;return true},stop(){this.state='inactive';this.finish(new Blob(['synthetic'.repeat(30)],{type:'audio/webm'}),2300)},dispose(){this.state='inactive'},options},
   createSelectableSpeech:opts=>player={state:'idle',start(text){heard.push(text);this.state='playing';opts.onState(this.state)},stop(){this.state='idle';opts.onState(this.state)},prepare(){},dispose(){this.stop()},complete(){this.stop();opts.onComplete()}},
-  diarySeekControl:()=>({bind(){},update(){}}),visibleSpeechHighlighter:()=>({show(){},clear(){}}),markShadowSource:()=>({}),clearMarkedShadow(){},
+  diarySeekControl:()=>({bind(){},update(){}}),createShadowSentence:()=>({element:make('p','shadow-studio-sentence'),show(){},speak(){},quiet(){},feedback(){},locate(){},clearMarks(){markClears++}}),
   gardenCredit:(...args)=>credits.push(args),inlineAssessment:async()=>({enabled:true}),confirmPronunciationTransfer:async()=>permission,
   recordingWav:async()=> 'fixture',learningApi:async()=>{requestCount++;if(rejectAnalysis)throw Error('offline');return new Promise(resolve=>pendingResolvers.push(resolve))},
   renderPronunciationFeedback:(_,d)=>feedbackCalls.push(d),studyFollowPlayback(){},console
  };
- const open=vm.runInNewContext(transportSource+controller+';openReaderShadowing',context),session={attempts:[],positions:new Map()},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
- const opts={pageKey:'0',resume:0,remember:n=>lastProgress=n,close:()=>{closed++;control.dispose()},isCurrent:()=>true,feedback:{clearMarks(){markClears++},show(){},locate(){}}};
- const host=make('div'),panel=open(host,'Example','Read this. Read this.',units,[],session,opts);
+ const open=vm.runInNewContext(transportSource+controller+';openShadowPractice',context),session={attempts:[]},units=[{text:'Read this.',start:0},{text:'Read this.',start:11}];
+ let practiced=0,advanced=0;
+ const opts={key:'0',resume:0,isLast:false,remember:n=>lastProgress=n,practiced:()=>practiced++,advance:()=>advanced++,close:()=>{closed++;control.dispose()},isCurrent:()=>true};
+ const host=make('div'),panel=open(host,'Example',units,session,opts);
  const by=(p,cls)=>{if(p.className?.split(' ').includes(cls))return p;for(const c of p.children){if(c instanceof Element){const result=by(c,cls);if(result)return result}}};
  const find=(p,label)=>p.querySelectorAll('button').find(x=>x.textContent===label);
  const nav=by(panel,'shadow-segment-navigation'),record=()=>find(panel,'녹음')||find(panel,'다시 녹음'),assessment=()=>by(panel,'speech-feedback-action');
@@ -2735,7 +2736,7 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  // Closing while the request is outstanding must release the player/mic and
  // keep the same pending take available to the reopened panel.
  panel.requestClose();assert.equal(undocked.at(-1),offeredDocks[0]);assert.equal(closed,1);assert.equal(voiceReleases,1);assert.equal(recorder.state,'inactive');
- const panel2=open(make('div'),'Example','Read this. Read this.',units,[],session,{...opts,resume:1});
+ const panel2=open(make('div'),'Example',units,session,{...opts,resume:1});
  assert.equal(by(panel2,'speech-feedback-action').disabled,true);
  pendingResolvers[0]({metrics:{accuracy:90},tips:['this — 연습']});await pending;await new Promise(r=>setImmediate(r));
  assert.equal(by(panel2,'reader-pronunciation-body').reveals,0);assert.equal(by(panel2,'speech-feedback-action').textContent,'분석 완료');assert.equal(feedbackCalls.length,1);assert.equal(requestCount,2);
@@ -2745,6 +2746,8 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  await find(panel2,'다시 녹음').onclick();recorder.stop();assert.equal(session.attempts.length,2);
  assert.equal(by(panel2,'shadow-studio-history-list').children.length,2);
  assert.equal(credits.filter(x=>x[0]==='shadow').length,2);
+ // Two visits with one take each: the saved list hears of one practice per visit.
+ assert.equal(practiced,2);
  // Model repeats use one learning credit and can be stopped; compare uses
  // the model followed by the one selected take, with no assessment request.
  const loop=panel2.querySelectorAll('select').find(x=>x.getAttribute('aria-label')==='반복 듣기');loop.value='3';
@@ -2764,19 +2767,29 @@ test('Reader Shadowing retains takes, coalesces assessment, supports retry, and 
  nextGrant=Promise.reject(Object.assign(Error('denied'),{name:'NotAllowedError'}));
  await find(panel2,'다시 녹음').onclick();
  assert.match(by(panel2,'message').textContent,/마이크 권한/);assert.equal(session.attempts.length,3);
- // A new successful assessment reveals only its feedback, never a cached/reopened result.
+ // Feedback opens below its own button. Nothing scrolls by itself.
  const analysis=by(panel2,'speech-feedback-action').onclick();await new Promise(r=>setImmediate(r));
  pendingResolvers[1]({metrics:{accuracy:95,fluency:80,completeness:95},tips:[]});await analysis;
- assert.equal(by(panel2,'reader-pronunciation-body').reveals,1);assert.equal(requestCount,3);
+ assert.equal(by(panel2,'reader-pronunciation-body').reveals,0);assert.equal(requestCount,3);
  // Auto-next is opt-in, stays within the available page and never calls the provider.
- const auto=panel2.querySelectorAll('input').find(x=>x.getAttribute('aria-label')==='녹음 재생 후 다음 구간');
+ const auto=panel2.querySelectorAll('input').find(x=>x.getAttribute('aria-label')==='녹음 재생 후 다음 문장');
  const audio=panel2.querySelectorAll('audio')[0];assert.equal(auto.checked,false);
  nav2.value='0';nav2.onchange();await find(panel2,'녹음').onclick();recorder.stop();
  audio.ended=true;audio.emit('ended');assert.equal(Number(nav2.value),0);
  auto.checked=true;auto.onchange();assert.equal(session.autoNext,true);
  audio.ended=true;audio.emit('ended');assert.equal(Number(nav2.value),1);
  assert.equal(requestCount,3);
- owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,4);
+ // The next button moves inside the passage first, then on to the next saved one.
+ nav2.value='0';nav2.onchange();const next=find(panel2,'다음 문장');
+ next.onclick();assert.equal(Number(nav2.value),1);assert.equal(advanced,0);
+ next.onclick();assert.equal(advanced,1);
+ // A full set of temporary takes gives up the oldest one from another sentence.
+ const oldest={key:'other:0:Old.',blob:new Blob(['x']),duration:1000,data:null,reference:'Old.'};
+ session.attempts.unshift(oldest);while(session.attempts.length<20)session.attempts.push({...oldest,key:'other:1:Old.'});
+ await find(panel2,'다시 녹음').onclick();recorder.stop();
+ assert.equal(session.attempts.length,20);assert.equal(session.attempts.includes(oldest),false);
+ const held=session.attempts.length;
+ owner='student:b';await find(panel2,'다시 녹음').onclick();assert.equal(session.attempts.length,held);
  panel2.requestClose();assert.equal(voiceReleases,2);assert.ok(markClears>0);assert.equal(docEvents.size,0);assert.equal(winEvents.size,0);
 });
 

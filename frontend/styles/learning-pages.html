@@ -199,9 +199,9 @@
  #notesPanel :is(.notebook-heading,.notebook-review-filter,.notebook-entry-actions,.notebook-source-line),.notebook-selection-tools{display:flex;align-items:center;flex-wrap:wrap;gap:var(--studio-control-gap);min-width:0}
  #notesPanel .notebook-heading{justify-content:space-between}
  #notesPanel .notebook-heading h2{margin:0}
- #notesPanel .notebook-add-disclosure{border:1px solid var(--studio-surface-border,#dedbd9);border-radius:10px;padding:0 12px;margin:8px 0}
- #notesPanel .notebook-add-disclosure>summary{cursor:pointer;padding:12px 0;font-weight:600}
- #notesPanel .notebook-add-disclosure[open]{padding-bottom:12px}
+ :is(#notesPanel,#shadowPracticePage) .notebook-add-disclosure{border:1px solid var(--studio-surface-border,#dedbd9);border-radius:10px;padding:0 12px;margin:8px 0}
+ :is(#notesPanel,#shadowPracticePage) .notebook-add-disclosure>summary{cursor:pointer;padding:12px 0;font-weight:600}
+ :is(#notesPanel,#shadowPracticePage) .notebook-add-disclosure[open]{padding-bottom:12px}
  #notesPanel .notebook-review-filter{margin:8px 0}
  #notesPanel .notebook-vocab-entry{margin:0;padding:12px 4px;border:0;border-bottom:1px solid var(--studio-surface-border,#dedbd9);border-radius:0;background:transparent;box-shadow:none}
  #notesPanel .notebook-source-line{margin:3px 0;color:var(--studio-sage-ink,#46634e)}
@@ -220,6 +220,13 @@
   background:var(--studio-surface);color:var(--studio-ui-ink);
  }
  .notebook-floating .tiny:empty{display:none}
+ /* The two ways to add practice stand where the selection buttons were. */
+ :is(#teacherReaderPage #readerSelectionActions,.notebook-selection-tools).practice-choosing>:not(.practice-add-choice){display:none!important}
+ .practice-add-choice{
+  display:flex;flex:1 1 auto;flex-wrap:wrap;gap:8px;min-width:0;
+  &>button{flex:1 1 auto;width:auto;min-height:44px;margin:0;padding:6px 12px;font-size:16px;white-space:nowrap}
+  &>p{flex:1 0 100%;margin:0;&:empty{display:none}}
+ }
  .notebook-floating .tiny:not(:empty){flex-basis:100%;margin:0;overflow-wrap:anywhere}
  .notebook-quick-actions,.notebook-dialog-actions,.notebook-mistake-row .notebook-source-line{
   display:flex;flex-wrap:wrap;gap:var(--studio-control-gap);align-items:center;min-width:0;
@@ -257,7 +264,6 @@
  body :is(#teacherReaderPage #readerSelectionActions,.notebook-selection-tools)>button:has(>.notebook-caption):not([hidden]){
   flex-direction:column;justify-content:flex-end;height:54px!important;min-height:54px!important;gap:2px!important;padding:3px 0 4px!important
  }
- #readerSelectionActions>#readerSelectionPractice{&::before{width:30px;height:30px}&::after{inset:2px 5px 18px}}
  .notebook-caption{display:block;font:400 12px/1.1 var(--studio-ui-font,Arial,sans-serif)!important;letter-spacing:-.02em;white-space:nowrap;color:inherit}
  :is(#readerSelectionActions,.notebook-selection-tools)>button>svg.notebook-glyph{width:30px;height:30px}
  :is(#readerSelectionActions,.notebook-selection-tools)>button[data-notebook-action="vocab"]{
@@ -407,7 +413,6 @@
  }
  #readerSelectionActions #readerSelectionVocab:enabled{color:#493565;background:#eee7f8;border-color:#ac99c9}
  #readerSelectionActions #readerSelectionVocab:enabled:is(:hover,:focus-visible){background:#e1d5f4}
- #readerSelectionPractice:focus-visible{outline:2px solid #70528f;outline-offset:1px}
  @supports (anchor-name:--reader-action){
   #readerSelectionVocab:focus-visible{anchor-name:--reader-action}
   #readerSelectionActions:has(#readerSelectionVocab:focus-visible)::after{

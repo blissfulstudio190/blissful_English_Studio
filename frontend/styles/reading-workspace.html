@@ -165,8 +165,8 @@
   min-height:var(--studio-ui-control)!important;height:auto!important;font-size:15px!important
  }
  #studentJournalPage .journal-lesson :is(.speech-control-icon,.diary-record-icon,.speech-skip){min-width:var(--studio-ui-control)!important;width:44px!important;flex-basis:44px!important;max-width:none!important}
- #studentJournalPage .journal-lesson :is(.reader-control-dock .speech-control-icon,.reader-control-dock .speech-skip,#readerTransport button):not(:disabled),#teacherReaderPage :is(.reader-transport,.shadow-control-dock) :is(.speech-control-icon,.speech-skip):not(:disabled){color:var(--studio-reading-navy)!important}
- #studentJournalPage .journal-lesson .reader-control-dock .speech-control-icon[data-playback-state=playing]:not(:disabled),#teacherReaderPage :is(.reader-transport,.shadow-control-dock) .speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--studio-reading-navy)!important;border-color:var(--studio-reading-navy)!important;color:white!important}
+ #studentJournalPage .journal-lesson :is(.reader-control-dock .speech-control-icon,.reader-control-dock .speech-skip,#readerTransport button):not(:disabled),:is(#teacherReaderPage .reader-transport,#shadowPracticePage .reader-shadow-dock) :is(.speech-control-icon,.speech-skip):not(:disabled){color:var(--studio-reading-navy)!important}
+ #studentJournalPage .journal-lesson .reader-control-dock .speech-control-icon[data-playback-state=playing]:not(:disabled),:is(#teacherReaderPage .reader-transport,#shadowPracticePage .reader-shadow-dock) .speech-control-icon[data-playback-state=playing]:not(:disabled){background:var(--studio-reading-navy)!important;border-color:var(--studio-reading-navy)!important;color:white!important}
  #studentJournalPage .journal-lesson :is(.diary-record-icon,.speech-control-icon) svg{width:22px!important;height:22px!important}
  #studentJournalPage .journal-lesson .diary-speech-compact :is(label,.tiny,.message),#studentJournalPage .diary-save-status{font-size:14px!important;line-height:1.5}
  #teacherReaderPage .reader-view-modes>.reader-direct-font[hidden]{display:none}
@@ -206,7 +206,7 @@
 <style id="reader-expanded-mobile-width">
 @media screen and (max-width:760px) {
  /* Two compact rows: keep transport together while allowing the progress slider to shrink. */
- #teacherReaderPage:not(.reader-focus-mode) :is(.reader-hero,.reader-grouped-dock,.reader-workspace,.reader-body,.reader-main,.reader-shadow-panel){box-sizing:border-box;min-width:0;max-width:100%}
+ #teacherReaderPage:not(.reader-focus-mode) :is(.reader-hero,.reader-grouped-dock,.reader-workspace,.reader-body,.reader-main){box-sizing:border-box;min-width:0;max-width:100%}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-toolbar{flex:1 1 100%;flex-wrap:nowrap;min-width:0;width:100%;max-width:100%}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-toolbar>#readerTransport{flex:1 1 0;min-width:0;max-width:100%;flex-wrap:nowrap}
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode) .reader-hero>.reader-grouped-dock.study-single-row>.reader-progress{flex:1 1 28px;min-width:28px}
@@ -214,7 +214,7 @@
  #teacherReaderPage:not(.reader-mobile-collapsed,.reader-focus-mode,.reader-empty) .reader-body:not(.reader-pages-hidden){grid-template-columns:minmax(0,1fr) 44px}
 }
 @media screen{
- #teacherReaderPage :is(.document-reader-dock,.reader-shadow-dock) .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
+ #teacherReaderPage .document-reader-dock .reader-dock-settings:not([open])>.reader-settings-panel{display:none}
 }
 </style>
 

@@ -4,24 +4,24 @@
 @media screen{
  body,main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
  :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.board-meta,.message,.notice,.success,[role=alert]):not(:is(
-  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(.tiny,.sub,.muted,.board-meta):not(:is(
-  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.rich-toolbar *,.diary-rich-toolbar *)){
   color:var(--studio-ui-muted)
  }
  /* Native form text stays readable and can wrap with its parent. Compact
     playback and annotation tools own their explicit control geometry. */
- :is(main.wrap,dialog) :is(label,legend):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *,.reader-paper-tools *,.reader-settings-panel *)){
+ :is(main.wrap,dialog) :is(label,legend):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.rich-toolbar *,.diary-rich-toolbar *,.reader-paper-tools *,.reader-settings-panel *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=password],input[type=search],input[type=number],input[type=date],input[type=month],input[type=time],select,textarea):not(:is(
-  .rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.receipt-preview-body *,.study-certificate *,.calendar *,.rich-editor *,.rich-render *,.diary-rich-editor *,.reader-pdf-overlay *)){
+  .rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.reader-control-dock *,.reader-settings-panel *,.reader-paper-tools *,.receipt-preview-body *,.study-certificate *,.calendar *,.rich-editor *,.rich-render *,.diary-rich-editor *,.reader-pdf-overlay *)){
   font-size:var(--studio-ui-control-font);line-height:1.45;max-width:100%;box-sizing:border-box
  }
  :is(main.wrap,dialog) :is(button.primary,button.secondary,button.danger,button.compact-action):not(:is(
-  [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
+  [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-settings-panel *,.reader-paper-tools *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
   font-size:var(--studio-ui-control-font);line-height:1.35;white-space:normal;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(.card,.fields,.list-filters,.board-actions,.admin-row,.teacher-list-row,.daily-filters,.booking-history-filters){min-width:0}
@@ -48,7 +48,7 @@
  }
  #profile :is(.profile-details label,#publicIdHint),#studentProgress :is(.journey-next-meta,.journey-next-when,.today-learning-label,.progress-summary-head>h3),
  :is(#adminAllNotesPage,#adminMaterialsPage,#extras,#accountingPage,#teacherMessagesPage,#teacherProfile) :is(.tiny,.sub),
- :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
+ :is(#myLessons,#studentMaterialsPage,#studentJournalPage,#sevenBeatitudes,#dailyBeatitudes) :is(.tiny,.sub,.reader-library-tags):not(:is(.reader-toolbar *,.reader-control-dock *,.diary-rich-toolbar *,.rich-toolbar *,.studio-readable-source *,.diary-rich-editor *,.rich-editor *,.rich-render *)){
   font-size:16px!important;line-height:1.5
  }
  #studentProgress .journey-next-when{font-size:17px;font-weight:600;white-space:normal}
@@ -214,25 +214,16 @@
  #teacherReaderPage .reader-settings-panel :is(.reader-settings-preferences,.reader-setting-field[open],.reader-sentence-controls),
  #teacherReaderPage .reader-mobile-tool-fields :is(.reader-direct-settings,.reader-text-layout-fields,.reader-page-note-tools,.reader-highlight-tools,.reader-pdf-zoom,.reader-ordered-annotations,.reader-ordered-document){gap:2px}
  #teacherReaderPage .reader-mobile-tool-fields #readerHighlightColor{padding:var(--studio-menu-inset,1px);gap:2px}
- #teacherReaderPage .reader-setting-field[open]>.reader-field,
- #teacherReaderPage .reader-shadow-settings-panel>label:not(.check,.speech-word-mode){
+ #teacherReaderPage .reader-setting-field[open]>.reader-field{
   display:flex;align-items:center;gap:var(--studio-menu-icon-gap,4px);white-space:nowrap
  }
- #teacherReaderPage .reader-setting-field[open]>.reader-field :is(select,input[type=range]),
- #teacherReaderPage .reader-shadow-settings-panel>label :is(select,input[type=range]){flex:1 1 auto;min-width:0;width:auto}
- #teacherReaderPage .reader-shadow-settings-panel>label:has(select[aria-label="영어 음성"]){flex:1 1 210px}
- #teacherReaderPage .reader-shadow-settings-panel>label:has(input[type=range]){flex:1 1 132px}
+ #teacherReaderPage .reader-setting-field[open]>.reader-field :is(select,input[type=range]){flex:1 1 auto;min-width:0;width:auto}
  #teacherReaderPage .reader-mobile-tool-fields .reader-ordered-document{margin-inline-start:0}
  #teacherReaderPage .reader-direct-font[open]>.reader-font{padding:var(--studio-menu-inset,1px);top:calc(100% + 3px)}
- /* The shadowing dock sits inside the clipped document area. Keep both edges of the settings visible. */
- #teacherReaderPage .reader-shadow-dock .reader-dock-settings[open]>.reader-settings-panel{
-  max-width:100%;left:clamp(0px,var(--study-panel-left,0px),100% - 500px)
- }
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel{padding:var(--studio-menu-inset,1px) 3px;top:calc(100% + 3px)}
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel.above{top:auto;bottom:calc(100% + 3px)}
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-dock-settings[open]>.reader-settings-panel{gap:0}
  :is(#studentJournalPage,#studentMaterialPreview) .journal-playback .reader-settings-panel :is(label:not(.speech-word-mode),.study-dock-toggle[data-study-icon]),
- #teacherReaderPage .reader-shadow-dock .reader-settings-panel label.check,
  .study-mini-dock .mini-settings label{margin:0;gap:var(--studio-menu-icon-gap,4px)}
  .reader-control-dock .reader-dock-settings[open]:not(:has(>.reader-settings-panel)){padding:var(--studio-menu-inset,1px) 3px}
  .reader-control-dock .reader-dock-settings[open]>label:not(.speech-word-mode){margin:0;gap:2px}
@@ -338,17 +329,17 @@
   padding:var(--studio-menu-inset);gap:0;color:var(--studio-ui-ink);background:#fff;border:1px solid #c9c3d3;
   border-radius:10px;box-shadow:0 5px 18px #32254924
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options){
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options){
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;width:max-content
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options)>button{
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options)>button{
   display:flex;align-items:center;justify-content:flex-start;gap:var(--studio-menu-icon-gap);min-height:var(--studio-ui-control);width:100%;margin:0;
   border:0;background:transparent;text-align:start;padding:2px var(--studio-menu-item-x);font-size:16px;font-weight:500;box-shadow:none
  }
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options)>button[data-action-icon]::before{margin:0;flex:none;width:18px;height:18px}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options)>button:is(:hover,:focus-visible){background:#f0edf6}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options)>button.danger{color:#963939}
- :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard) .notebook-mistake-options)>button.danger:is(:hover,:focus-visible){background:#fceeee}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options)>button[data-action-icon]::before{margin:0;flex:none;width:18px;height:18px}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options)>button:is(:hover,:focus-visible){background:#f0edf6}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options)>button.danger{color:#963939}
+ :is(#teacherReaderPage :is(.reader-library-menu-actions,.reader-add-actions),#notesPanel .vocab-management-actions,:is(#learningToolsDialog,#mistakesCard,#shadowPracticePage) .notebook-mistake-options)>button.danger:is(:hover,:focus-visible){background:#fceeee}
  #teacherReaderPage .reader-library-management-meta{margin:0;padding:2px var(--studio-menu-item-x);border-top:1px solid #e1dce8;text-align:start}
  #teacherReaderPage .reader-library-current{font-size:14px;white-space:normal}
  /* A tiny type badge or thumbnail is only a supplemental cue: name remains text. */

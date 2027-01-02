@@ -49,53 +49,40 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
 
 <style id="practice-notebook-controls">
 @media screen{
- #shadowPracticePage #practiceShadowPanel{min-width:0;padding:12px;background:#fff;color:var(--studio-ui-ink);overflow:auto}
- #shadowPracticePage .reader-shadow-compact{display:grid;gap:12px;margin:0;padding:0;border:0;min-width:0;background:#fff}
- #shadowPracticePage .reader-shadow-compact[hidden],#shadowPracticePage .reader-shadow-compact [hidden]{display:none!important}
- #shadowPracticePage .reader-shadow-compact :is(h3,h4,p){margin:0}
- #shadowPracticePage .shadow-studio-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}
- #shadowPracticePage .shadow-studio-heading h3{font-size:22px}
- #shadowPracticePage .shadow-studio-heading button{width:auto;min-height:44px;white-space:nowrap}
- #shadowPracticePage .reader-shadow-compact>label{display:grid;gap:4px;font-size:16px}
- #shadowPracticePage .reader-shadow-compact select{min-width:0;width:100%;min-height:44px}
- #shadowPracticePage .shadow-studio-progress,#shadowPracticePage .shadow-studio-hint{font-size:15px;line-height:1.6;color:#4b5563}
- #shadowPracticePage .reader-shadow-dock{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0;padding:10px;background:#f0f5ed;border-color:#c9d8c3}
- #shadowPracticePage .reader-shadow-dock>.reader-dock-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
- #shadowPracticePage .shadow-studio-sentence{font:400 20px/1.65 Georgia,"Gowun Dodum",serif;color:#243b30;overflow-wrap:anywhere;white-space:pre-wrap}
- #shadowPracticePage .reader-shadow-dock .learning-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0}
- #shadowPracticePage .reader-shadow-dock .speech-control-label{display:inline!important}
- #shadowPracticePage .reader-shadow-dock .learning-actions>button,#shadowPracticePage .reader-shadow-dock .shadow-segment-navigation>button{min-width:44px;min-height:44px!important}
- #shadowPracticePage .shadow-studio-settings summary{min-height:44px;padding:10px 0;cursor:pointer}
- #shadowPracticePage .shadow-studio-settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:6px 0}
- #shadowPracticePage .shadow-studio-settings-fields label{display:grid;gap:4px;min-width:0;font-size:15px;margin:0}
- #shadowPracticePage .shadow-studio-settings-fields .shadow-studio-autonext{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;min-height:44px}
- #shadowPracticePage .shadow-studio-autonext input{width:20px;height:20px;flex:none}
- #shadowPracticePage .reader-shadow-dock .diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:13px}
- #shadowPracticePage .shadow-studio-record{display:grid;justify-items:center;gap:8px}
- #shadowPracticePage .shadow-studio-record .practice-record{min-height:54px;min-width:140px!important;background:#e9e0f1;border:1px solid #c9b7dc;color:#513b68;font-size:18px;padding:10px 20px}
- #shadowPracticePage .reader-shadow-recording-results:not([hidden]){display:grid;gap:8px;min-width:0;padding:10px;border:1px solid var(--studio-surface-border);border-radius:8px}
- #shadowPracticePage .reader-shadow-recording-results audio{width:100%;max-width:100%;min-width:0;margin:0}
- #shadowPracticePage .reader-shadow-recording-results .studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- #shadowPracticePage .reader-shadow-recording-results button,#shadowPracticePage .shadow-studio-history button,#shadowPracticePage .reader-pronunciation-body>button{width:100%;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;margin:0}
- #shadowPracticePage .shadow-studio-history summary{min-height:44px;padding:10px 0;cursor:pointer}
- #shadowPracticePage .shadow-studio-history-list{display:grid;gap:6px}
-}
-@media screen{
- #shadowPracticePage{width:min(100%,var(--studio-page-booking,1280px));margin-inline:auto;min-width:0}
- #shadowPracticePage #practiceNotebookDetail{min-width:0;display:grid;gap:12px}
- #shadowPracticePage #practiceNotebookDetail[hidden],#shadowPracticePage #practiceNotebookList[hidden]{display:none!important}
- #shadowPracticePage .practice-notebook-item{display:grid;gap:6px;border:1px solid var(--studio-surface-border);border-radius:10px;padding:14px;min-width:0;margin-top:10px}
- #shadowPracticePage .practice-notebook-item :is(h3,p){margin:0;overflow-wrap:anywhere}
- #shadowPracticePage .practice-notebook-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-wrap}
- #shadowPracticePage .practice-notebook-source{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
- #shadowPracticePage .reader-shadow-compact{max-width:720px;margin-inline:auto}
- #shadowPracticePage .reader-shadow-dock{width:100%;box-sizing:border-box;max-width:100%}
- #shadowPracticePage .reader-shadow-dock .shadow-segment-navigation{max-width:100%;min-width:0;flex-wrap:wrap}
- #shadowPracticePage .reader-shadow-dock .reader-dock-row{flex-wrap:wrap}
- #shadowPracticePage .shadow-studio-settings-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
- #practiceAddDialog #practiceAddText{max-height:40dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
- #practiceAddDialog .board-actions{flex-wrap:wrap}
- #practiceAddDialog .board-actions button{min-height:44px;white-space:normal}
+ #shadowPracticePage{
+  width:min(100%,var(--studio-page-booking,1280px));margin-inline:auto;min-width:0;
+  & [hidden]{display:none!important}
+  .practice-tools,.practice-detail-heading{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;margin:0 0 8px}
+  .practice-tools>input{flex:1 1 200px;width:auto;min-width:0;min-height:44px;margin:0}
+  .practice-tools>button,.practice-detail-heading>button{flex:none;width:auto;min-width:44px;min-height:44px;margin:0}
+  #practiceAddForm{display:grid;gap:8px;&>textarea{width:100%;box-sizing:border-box;margin:0;font:400 18px/1.6 var(--studio-display-font)!important;resize:vertical}&>button{justify-self:end;width:auto;min-height:44px;margin:0}}
+  .message:empty{margin:0;min-height:0}
+  .practice-group>h3{margin:16px 0 0;font-size:17px;color:#45644d}
+  .practice-notebook-item{display:grid;gap:6px;border:1px solid var(--studio-surface-border);border-radius:10px;padding:12px 14px;min-width:0;margin-top:8px;background:#fffdf8;:is(h4,p){margin:0;overflow-wrap:anywhere}h4{font-size:16px;color:#5b5364}}
+  .practice-notebook-excerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+  .practice-notebook-excerpt,.shadow-studio-sentence,#practiceWhole>p{--studio-font:var(--studio-display-font);font:400 20px/1.6 var(--studio-display-font)!important;color:#243b30;overflow-wrap:anywhere}
+  .practice-notebook-item>.board-actions{flex-wrap:nowrap;align-items:center;gap:8px;margin:0;&>button{width:auto;min-height:44px;margin:0}&>.notebook-mistake-menu{margin:0}}
+  .practice-state{margin-inline-end:auto;&[data-state=active]{color:#6a4a8c}&[data-state=done]{color:#45644d}}
+  .practice-detail-heading>h2{flex:1 1 0;min-width:0;margin:0;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #practiceDone[aria-pressed=true]{background:#e3ecdf;border-color:#b4c8ad;color:#2f4b38}
+  #practiceWhole{max-width:720px;margin-inline:auto;&>summary{padding:10px 0;min-height:44px;box-sizing:border-box;cursor:pointer}&>p{margin:0;white-space:pre-wrap}}
+  .reader-shadow-compact{display:grid;gap:10px;max-width:720px;margin:0 auto;padding:0;border:0;min-width:0;background:none;& :is(h4,p){margin:0}& select{min-width:0;width:100%;min-height:44px}& summary{min-height:44px;box-sizing:border-box;padding:10px 0;cursor:pointer}&>.message{min-height:1.6em}}
+  .reader-shadow-dock{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;box-sizing:border-box;width:100%;min-width:0;padding:12px;background:#f0f5ed;border-color:#c9d8c3}
+  .reader-shadow-dock :is(.learning-actions,.shadow-segment-navigation){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;&>button{min-width:44px;min-height:44px!important;margin:0}}
+  .reader-shadow-dock .speech-control-label{display:inline!important}
+  .reader-dock-row{display:flex;align-items:center;gap:8px;min-width:0;&>.shadow-studio-next{width:auto;min-height:44px;margin:0 0 0 auto}}
+  #practiceFilter>button::before{display:none}
+  &>.hero{align-items:center}
+  .reader-shadow-dock .practice-record{min-width:118px!important;background:#e9e0f1;border:1px solid #c9b7dc;color:#513b68;font-size:18px}
+  .reader-shadow-dock .diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:13px}
+  .shadow-studio-hint{font-size:15px;line-height:1.6;color:#4b5563}
+  .shadow-studio-settings-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;&>label{display:grid;gap:4px;min-width:0;font-size:15px;margin:0}}
+  .shadow-studio-settings-fields>.shadow-studio-autonext{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;min-height:44px;&>input{width:20px;height:20px;flex:none}}
+  .reader-shadow-recording-results{display:grid;gap:8px;min-width:0;padding:12px;background:#fffdf8;border:1px solid var(--studio-surface-border);border-radius:10px;audio{width:100%;min-width:0;margin:0}}
+  .reader-shadow-recording-results>.studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  :is(.reader-shadow-recording-results>.studio-action-group,.shadow-studio-history-list,.reader-pronunciation-body)>button{width:100%;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;margin:0}
+  .shadow-studio-history-list{display:grid;gap:8px}
+ }
 }
 </style>
 
