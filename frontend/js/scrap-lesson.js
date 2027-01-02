@@ -267,6 +267,37 @@ function scrapTipView(text){
 }
 // The words a passage can ask for: those that stand in its text. A passage may be for reading only.
 const scrapCanPractice=cut=>!!(cut.text?.trim()&&(cut.activity!=='read'||cut.textOnly)&&(cut.words?.length||/[.!?]/.test(cut.text)||cut.text.trim().split(/\s+/).length>4));
+// Content checkpoints are grounded in the current English passage. Never send
+// private content to a model or invent a translation or a factual answer.
+function scrapContentQuestion(cut){
+ if(!scrapCanPractice(cut))return null;
+ const sentences=String(cut.text).match(/[^.!?\n]+[.!?]?/g)||[];
+ const facts=sentences.map(x=>x.trim()).filter(x=>!x.endsWith('?')&&x.split(/\s+/).length>=4&&/[A-Za-z]/.test(x));
+ if(!facts.length)return null;
+ const numbers='one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[0-9]+';
+ const verbs='sit|stand|walk|run|arrive|meet|work|live|wait|travel|play|study|talk|gather|remain|have|are|were';
+ const count=new RegExp('^('+numbers+') ([a-z]+(?: [a-z]+)?) ('+verbs+')(?: |$)','i');
+ for(const evidence of facts){
+  const match=evidence.match(count);
+  if(match&&match[2].endsWith('s')){
+   const tail=evidence.slice(match[0].length).trim().replace(/[.!?]+$/,'');
+   return {question:'How many '+match[2]+' '+match[3]+(tail?' '+tail:'')+'?',evidence,topic:'the '+match[2]};
+  }
+ }
+ for(const evidence of facts){
+  const match=evidence.match(/^((?:The|This|That|These|Those) [a-z]+(?: [a-z]+)?)(?= (?:is|are|was|were|has|have|had|can|will|went|said|sat|stood|came|left|asked|answered|decided|needs?|wants?|works?|lives?|walks?|runs?|follows?)\b)/i);
+  if(match)return {question:'What does the passage tell us about '+match[1].replace(/^[A-Z]/,c=>c.toLowerCase())+'?',evidence,topic:match[1].replace(/^[A-Z]/,c=>c.toLowerCase())};
+ }
+ return {question:'What is one important fact or event described in this part? Answer in English.',evidence:facts[0],topic:''};
+}
+function scrapContentCheckpoints(cuts){
+ const eligible=cuts.flatMap((cut,index)=>{const question=scrapContentQuestion(cut);return question?[{index,...question}]:[]});
+ return new Map(eligible.flatMap((q,i)=>{
+  const n=i+1,last=n===eligible.length;
+  if(n%3!==0&&!last)return [];
+  return [[q.index,{...q,discussion:n%6===0||last?(q.topic?'What is your opinion about '+q.topic+' in this passage? Explain your reasoning.':'How could the idea or situation in this passage relate to real life? Give a reason and an example.'):''}]];
+ }));
+}
 function scrapBlanks(cut){
  if(!scrapCanPractice(cut))return [];
  const matched=scrapTextParts(cut.text,cut.words||[]).filter(p=>p.word);
@@ -333,7 +364,7 @@ function openScrapLesson(r,{page=null}={}){
  if(!hasQuiz&&r.whole_post){next.className='secondary';nav.append(scrapWholeButton(r.whole_post,r.title))}
  panel.append(progress,levels,content,nav);root.append(picture,panel);learningBody.append(root);
  let at=0,shownCut=null,phase='read';
- const drafts=new Map();
+ const drafts=new Map(),checkpoints=scrapContentCheckpoints(cuts);
  const missedWords=()=>questions.filter(q=>q.missed);
  const guidedMissed=new Set(r.lesson?.missed||[]);
  // Read/support does not count as independent long-term memory. Only 5R's delayed
@@ -396,6 +427,28 @@ function openScrapLesson(r,{page=null}={}){
   function paint(){save.textContent=isKept(word)?'저장됨':'단어 저장';save.disabled=isKept(word);save.setAttribute('aria-label',word.expression+' '+save.textContent)}
   paint();card.append(copy,save);return card;
  }
+ function contentCheckpoint(checkpoint){
+  const box=make('section','scrap-lesson-checkpoint');
+  const add=(title,question,key,discussion=false)=>{
+   const group=make('div','scrap-lesson-reflect'),heading=make('h3','',title),prompt=make('p','scrap-lesson-ask',question),field=make('textarea');
+   prompt.lang='en';field.lang='en';field.rows=3;field.maxLength=1500;field.placeholder=discussion?'Share your opinion in English.':'Write a complete English sentence.';
+   field.setAttribute('aria-label',discussion?'Discussion 영어 답변':'내용 이해 영어 답변');field.value=drafts.get(key)||'';
+   const guidance=make('p','scrap-lesson-hint',discussion?(level==='easy'?'I think … because …':level==='hard'?'Support your opinion with a reason and a concrete example.':'Write your opinion and explain why.'):(level==='easy'?'원문을 참고해 완전한 영어 문장으로 답해 보세요.':'핵심 내용을 자신의 영어 문장으로 정리해 보세요.'));
+   group.append(heading,prompt,field,guidance);
+   if(discussion){field.oninput=()=>drafts.set(key,field.value);box.append(group);return}
+   const evidence=make('p','scrap-lesson-hint');evidence.hidden=true;
+   const compare=button('답변 확인','secondary',()=>{
+    evidence.textContent='원문 근거: '+checkpoint.evidence+' · 핵심 정보가 내 답에 포함되었는지 스스로 비교해 보세요.';
+    evidence.hidden=false;compare.setAttribute('aria-expanded','true');
+   });
+   compare.setAttribute('aria-expanded','false');compare.disabled=!field.value.trim();
+   field.oninput=()=>{drafts.set(key,field.value);compare.disabled=!field.value.trim();evidence.hidden=true;compare.setAttribute('aria-expanded','false')};
+   group.append(compare,evidence);box.append(group);
+  };
+  add('Comprehension',checkpoint.question,'comprehension:'+at);
+  if(checkpoint.discussion)add('Discussion',checkpoint.discussion,'discussion:'+at,true);
+  content.append(box);
+ }
  function reading({cut}){
   const words=(cut.words||[]).map(w=>({...w,sentence:cut.text})),english=make('p','scrap-lesson-english'),holder=make('div'),controls=[];
   english.lang='en';holder.setAttribute('aria-live','polite');
@@ -414,6 +467,7 @@ function openScrapLesson(r,{page=null}={}){
   }
   if(words.length){content.append(holder);choose(parts.find(p=>p.word)?.word||words[0])}
   if(cut.tip)content.append(scrapTipView(cut.tip));
+  if(checkpoints.has(at))contentCheckpoint(checkpoints.get(at));
   if(at===0&&questions.length)content.append(button('빠른 복습 · 최대 5개','secondary',quickReview));
  }
  function shadow({cut}){

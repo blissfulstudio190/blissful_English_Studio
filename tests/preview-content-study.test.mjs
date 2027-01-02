@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const script=readFileSync(new URL('../frontend/js/scrap-lesson.js',import.meta.url),'utf8');
 const fixture={id:'two',text:'Nine judges sit around one big table. They have one question.',meaning:'판사 아홉 명이 큰 탁자에 둘러앉아요.',words:[{expression:'fire',meaning:'불'},{expression:'judge',meaning:'판사'},{expression:'question',meaning:'질문'}]};
-const api=vm.runInNewContext(script+'\n;({scrapLessonCuts,scrapQuestions,scrapBlanks,scrapChoiceQuestion,scrapLessonPlace})',{});
+const api=vm.runInNewContext(script+'\n;({scrapLessonCuts,scrapQuestions,scrapBlanks,scrapChoiceQuestion,scrapLessonPlace,scrapContentQuestion,scrapContentCheckpoints})',{});
 test('scene vocabulary follows actual inflected caption, without deleting source records',()=>{
  const row={slides:[{id:'one',text:'There is a fire.',words:[{expression:'fire',meaning:'불'}]},fixture]};
  const cuts=api.scrapLessonCuts(row);
@@ -71,4 +71,36 @@ test('real study controller separates read, shadow, recall, application and revi
   assert.ok(!h.row.lesson?.done);
   h.next();assert.match(count(),/^Review/);assert.equal(byClass(body,'scrap-lesson-picture').hidden,true);
  }
+});
+
+test('comprehension uses scene facts, discussion recurs through longer stories and short texts',()=>{
+ const question=api.scrapContentQuestion(fixture);
+ assert.equal(question.question,'How many judges sit around one big table?');
+ assert.equal(question.evidence,'Nine judges sit around one big table.');
+ assert.equal(api.scrapContentQuestion({text:'Nine Judges'}),null);
+ assert.equal(api.scrapContentQuestion({...fixture,activity:'read'}),null);
+ const cuts=Array.from({length:13},(_,i)=>({...fixture,id:String(i)}));
+ const checkpoints=api.scrapContentCheckpoints(cuts);
+ assert.equal([...checkpoints.keys()].join(','),'2,5,8,11,12');
+ assert.equal([...checkpoints].filter(([,q])=>q.discussion).map(([i])=>i).join(','),'5,11,12');
+ assert.ok(api.scrapContentCheckpoints([fixture]).get(0).discussion);
+});
+test('written answers stay editable during navigation and evidence is gated by an answer',()=>{
+ const h=harness('normal'),{body}=h;
+ const field=()=>walk(body).find(n=>n.attrs['aria-label']==='내용 이해 영어 답변');
+ const discussion=()=>walk(body).find(n=>n.attrs['aria-label']==='Discussion 영어 답변');
+ const evidence=()=>walk(body).find(n=>n.textContent.startsWith('원문 근거:')&&n.tag==='p');
+ assert.equal(byText(body,'답변 확인').disabled,true);
+ assert.ok(discussion());
+ field().value='Nine judges sit together.';field().oninput();
+ discussion().value='I think they should listen carefully.';discussion().oninput();
+ byText(body,'답변 확인').click();
+ assert.match(evidence().textContent,/Nine judges sit around one big table/);
+ h.next();assert.equal(field(),undefined);
+ h.next();assert.equal(byClass(body,'scrap-lesson-picture').hidden,true);assert.equal(field(),undefined);
+ h.back();h.back();
+ assert.equal(field().value,'Nine judges sit together.');
+ assert.equal(discussion().value,'I think they should listen carefully.');
+ assert.equal(evidence(),undefined);
+ assert.equal(h.updates.length,0);
 });
