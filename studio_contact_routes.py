@@ -6,7 +6,7 @@ import studio_account_mail as account_mail
 import studio_contact_agent as contact_agent
 import studio_kakao_contact as kakao_contact
 import studio_notice_visibility as notice_visibility
-import studio_pass_orders as pass_orders
+import studio_member_names as member_names
 import studio_request_context as context
 import studio_settings as settings
 from studio_contact import (
@@ -62,7 +62,7 @@ def register_routes(app):
             owner=account['id'] if account else None
             try:
                 if request.method=='GET':
-                    names=pass_orders.admin_student_display_names(c) if teacher else {}
+                    names=member_names.admin_student_display_names(c) if teacher else {}
                     if not teacher and not owner:
                         items=[contact_public_item(r) for ident in reversed(session.get('support_chats',[]))
                                if (r:=get_contact(c,ident)) and r['owner'].startswith('guest:')]

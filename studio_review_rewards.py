@@ -3,7 +3,7 @@ from datetime import date
 
 from flask import jsonify, request
 
-import studio_pass_orders as pass_orders
+import studio_member_names as member_names
 import studio_request_context as context
 import studio_settings as settings
 from studio_items import studio_read, studio_save, studio_text
@@ -104,7 +104,7 @@ def register_routes(app):
                     else: return error('Invalid action.')
                     c.commit(); return jsonify(ok=True)
                 rows=[]
-                requested=request.args.get('student_id'); names=pass_orders.admin_student_display_names(c)
+                requested=request.args.get('student_id'); names=member_names.admin_student_display_names(c)
                 for s in c.execute('SELECT id,name,phone FROM students WHERE (? IS NULL OR id=?) ORDER BY name',(requested,requested)):
                     groups,half,gifts,_=review_gift_state(c,s['id'])
                     reviews=studio_read(c,'review',s['id'])
