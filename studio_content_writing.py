@@ -6,14 +6,18 @@ from studio_correction import proofreading_payload, parse_proofreading_response
 
 
 def content_answer_input(data):
-    if not isinstance(data, dict) or data.get('kind') not in ('comprehension', 'discussion'):
+    if not isinstance(data, dict) or data.get('kind') not in ('comprehension', 'discussion', 'translation', 'question', 'personal'):
         raise ValueError('Invalid kind')
     values = {}
-    for name, limit in (('original', 1500), ('question', 500), ('source', 3000)):
+    for name, limit in (('original', 1500), ('question', 6000 if data.get('kind')=='translation' else 500), ('source', 3000)):
         value = data.get(name)
         if not isinstance(value, str) or not value.strip() or len(value) > limit:
             raise ValueError('Invalid answer content')
         values[name] = value.strip()
+    if data['kind'] in ('translation','question','personal'):
+        if data.get('level') not in ('easy','normal','hard'):
+            raise ValueError('Invalid writing level')
+        values['level']=data['level']
     return dict(kind=data['kind'], **values)
 
 
@@ -31,6 +35,11 @@ def content_answer_payload(answer, model):
           'identify missing or conflicting information without inventing facts, and say if the source is insufficient. '
           'For discussion, comment on relevance, reasoning, and examples; never grade the opinion itself '
           'as right or wrong. Do not provide a replacement ideal answer, score, or grade. '
+          'For translation, compare meaning to the supplied English source, accept faithful paraphrases. '
+          'For question, assess whether the English question matches the Korean cue and is a natural question. '
+          'For personal, assess relevance to the learner-authored question; never invent or judge personal events. '
+          'For all three writing tasks use level: easy prioritize basic meaning, normal grammar and complete meaning, '
+          'hard nuance, naturalness and expressive flexibility. Do not require identical wording or scores. '
           'Keep language correction and content feedback distinct.'
     )
     payload['input'] = json.dumps(answer, ensure_ascii=False)

@@ -13,7 +13,7 @@ QUESTION=dict(question='How many judges sit together?',answer='Nine judges sit t
               evidence=SOURCE,discussion='Would you like to be a judge?',blank='judges',hint='판사',
               distractors=[],blank_distractors=[],speaking='Explain the meeting.')
 def fixture():
-    return {level:dict(QUESTION, distractors=['Three judges sit.','Five judges sit.'] if level=='easy' else [],
+    return {level:dict(QUESTION, translation='판사 아홉 명이 큰 탁자에 앉아요.', personal_prompt='언제 회의에 참석했나요?', personal_question='When did you attend a meeting?', writing_hints=['sit around'] if level=='normal' else ['judges'], distractors=['Three judges sit.','Five judges sit.'] if level=='easy' else [],
                         blank_distractors=['teachers','students'] if level=='easy' else [])
             for level in ('easy','normal','hard')}
 

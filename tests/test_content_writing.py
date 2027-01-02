@@ -24,6 +24,14 @@ class ContentWritingTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 content_answer_input(dict(self.answer, **changes))
 
+    def test_personalized_writing_kinds_require_level(self):
+        for kind in ('translation','question','personal'):
+            with self.assertRaises(ValueError):
+                content_answer_input(dict(self.answer,kind=kind))
+            answer=content_answer_input(dict(self.answer,kind=kind,level='hard'))
+            self.assertEqual(answer['level'],'hard')
+            self.assertIn('never invent or judge personal events',content_answer_payload(answer,'m')['instructions'])
+
     def test_parse_separate_feedback(self):
         data = dict(corrected='There are nine judges.', feedback='[필수 교정] is → are\n복수 주어에 맞춰요.',
                     content_feedback='아홉 명이라는 핵심 내용이 맞아요.')

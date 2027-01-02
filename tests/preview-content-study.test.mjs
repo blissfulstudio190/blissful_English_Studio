@@ -91,7 +91,8 @@ test('missing bank permits reading and recall but does not invent content questi
  const h=harness('normal',{api:async()=>({items:[]})});await h.ready();
  assert.equal(byClass(h.body,'scrap-lesson-checkpoint'),undefined);
  h.next();h.next();
- assert.ok(h.body.textContent.includes('기존 단어 복습'));
+ assert.ok(h.body.textContent.includes('AI 영작 문제 준비 중'));
+ assert.ok(walk(h.body).find(n=>n.attrs['aria-label']==='원문 영작'));
  assert.equal(byClass(h.body,'scrap-lesson-checkpoint'),undefined);
 });
 test('written answers stay editable during navigation and evidence is gated by an answer',async()=>{
@@ -132,4 +133,23 @@ test('AI feedback is opt-in, keeps original and rejects stale responses',async()
  const second=correct().click();await new Promise(r=>setImmediate(r));resolve({corrected:'Nine judges sit.',feedback:'교정',content_feedback:'근거 확인'});await second;
  assert.match(h.body.textContent,/다듬은 글/);assert.match(h.body.textContent,/근거 확인/);assert.equal(field().value,'Nine judges sit.');
  assert.ok(correct().disabled);
+});
+
+test('version two starts with independent writing, optional level hints, then own question and personal response',async()=>{
+ for(const level of ['easy','normal','hard']){
+  const v2={...question,translation:'판사 아홉 명이 큰 탁자에 둘러앉아요.',personal_prompt:'언제 회의에 참석했나요?',personal_question:'When did you attend a meeting?',writing_hints:level==='normal'?['sit around']:['judges']};
+  const row=rowFor(fixture);row.levels[level]={...row.levels[level],...v2};
+  const h=harness(level,{api:async()=>({items:[row]}),notebookOrigin:()=>({source_kind:'toofish_scrap',source_id:'s'})});await h.ready();h.next();h.next();
+  const field=()=>walk(h.body).find(n=>n.attrs['aria-label']==='원문 영작');
+  assert.ok(field());assert.equal(byClass(h.body,'scrap-lesson-english').hidden,true);
+  assert.equal(byClass(h.body,'scrap-lesson-options'),undefined);
+  field().value='Nine judges sit.';field().oninput();byText(h.body,'힌트').click();
+  assert.equal(field().value,'Nine judges sit.');assert.match(h.body.textContent,level==='hard'?/judges/:/____/);
+  byText(h.body,'다음 · 질문 만들기').click();
+  const ask=walk(h.body).find(n=>n.attrs['aria-label']==='나에 관한 영어 질문');
+  assert.ok(ask);ask.value='When did you attend a meeting?';ask.oninput();
+  byText(h.body,'다음 · 나의 답변').click();
+  assert.ok(walk(h.body).find(n=>n.attrs['aria-label']==='나의 경험 영어 답변'));
+  assert.ok(byText(h.body,'내 질문 단어장 추가'));assert.ok(byText(h.body,'내 질문 스크랩'));
+ }
 });
