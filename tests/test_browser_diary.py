@@ -10400,6 +10400,22 @@ class BrowserDiary(unittest.TestCase):
                         if (request.post_data_json or {}).get('action')=='feed':feed_requests.append(request.url)
                 page.on('request',watch_feed)
                 page.goto(origin+'/?page=neighbors',wait_until='domcontentloaded')
+                if not key or teacher:
+                    demo=page.locator('.treedays-own [data-garden-demo]')
+                    expect(demo).to_be_visible(timeout=15000)
+                    expect(page.locator('#neighborsBoard')).to_be_hidden()
+                    expect(page.locator('#neighborsBoard .garden-post')).to_have_count(0)
+                    expect(demo.locator('.garden-scene')).to_have_count(1)
+                    expect(demo.locator('.garden-line')).to_be_visible()
+                    self.assertEqual(feed_requests,[])
+                    for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                        page.set_viewport_size(dict(width=width,height=height))
+                        self.assertTrue(demo.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+                        self.assertTrue(page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                    expect(demo.locator('.garden-line')).to_have_attribute('aria-label',re.compile('전체 공개 일기 읽기'))
+                    expect(demo).not_to_contain_text('Only mine.')
+                    page.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
+                    expect(demo).to_have_count(0)
                 if key and not teacher:
                     own=page.locator('.treedays-own')
                     expect(own.locator('.garden-post')).to_be_visible(timeout=15000)
@@ -10417,7 +10433,7 @@ class BrowserDiary(unittest.TestCase):
                 expect(page.locator('#neighborsBoard .garden-post')).to_have_count(count)
                 expect(page.locator('#neighborsBoard .garden-feed-more')).to_be_hidden()
                 self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named else 0)
-            # A visitor without an account browses every public garden and nothing else.
+            # A visitor explicitly chooses browse to see public gardens, without names or journal text.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
             if preview:guest.wait_for_timeout(800);guest.screenshot(path=preview+'/guest-1366.png')
@@ -10426,7 +10442,11 @@ class BrowserDiary(unittest.TestCase):
                 expect(guest.locator('#neighborsBoard')).not_to_contain_text(name)
             expect(guest.locator('.garden-post button')).to_have_count(0)
             expect(guest.locator('.garden-feed')).not_to_contain_text('받은 물')
-            guest.locator('.garden-feed-own').get_by_role('button',name='로그인').click()
+            guest.locator('#neighborsNav').evaluate('e=>e.click()')
+            expect(guest.locator('.treedays-own [data-garden-demo]')).to_be_visible()
+            expect(guest.locator('#neighborsBoard')).to_be_hidden()
+            expect(guest.locator('#neighborsBoard .garden-post')).to_have_count(0)
+            guest.locator('.treedays-own .garden-feed-own').get_by_role('button',name='로그인').click()
             expect(guest.locator('#authPage')).to_be_visible()
             self.assertIn('returnPage=neighbors',guest.url)
             # A member also sees gardens open to members, waters them and follows in place.

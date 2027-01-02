@@ -291,6 +291,39 @@ and keep it in encrypted external storage. Restoration must use an isolated
 copy, never the live database. A successful local restore drill does not
 verify the off-site copy.
 
+### Persistent storage incident (January 2027)
+
+The persistent disk was configured at 1 GB and automatic snapshots failed the
+conservative free-space check. Do not lower that guard or discard the last
+known-good snapshot. Increase capacity in Render (owner approved 10 GB; actual
+change and recovery must be verified in the dashboard). A weekly name now
+links the verified immutable daily snapshot instead of consuming a duplicate
+copy on the same disk; the storage summary counts shared inodes once.
+The weekly restore drill uses a private disposable temporary directory outside
+the permanent backup folder. Retention keeps seven daily and four weekly names;
+rotation waits for successful weekly restore verification and skips live database
+aliases. Existing files require no conversion. Daily attempt evidence is separate
+from restore and outside-copy evidence and keeps a failed attempt pending for
+retry. Administrator alerts at 80% and 90% are deduplicated separately. A separate
+backup warning uses the same free-space requirement as the snapshot writer,
+even before the disk reaches 80%. The
+administrator system status displays the most recent local backup timestamp.
+
+The four outside-backup settings were not listed as direct Render web-service
+environment variables at inspection (linked environment groups not verified). Do not describe any remote backup as verified until the private
+bucket is connected, a new encrypted backup arrives, and a downloaded copy is
+decrypted and restored in isolation. Maintain an independently secured passphrase
+and never upload the database, keys or credentials to GitHub.
+
+Moving large media to object storage is a separate staged operation: inventory
+aggregate bytes by source (Reader documents, lesson attachments, image/video
+posts), retain access-control checks server-side, use private object keys scoped
+to owners, checksum and verify each copied object, keep current local data and
+fallback reads during cutover, test guest/member/teacher access and deletion
+semantics, and only remove originals after a verified restore and explicit
+owner approval. Existing shared recordings are distinct from temporary
+Shadowing recordings; do not purge previously consented shared recordings.
+
 ### Outside backup copy (December 25, 2026)
 
 The daily and weekly files share a disk with the live database. When all four settings below are on the **web service**, the same scheduled run also sends an encrypted copy to S3-compatible storage at another company. Without them nothing changes, and System Status says the backups are only on this server.
