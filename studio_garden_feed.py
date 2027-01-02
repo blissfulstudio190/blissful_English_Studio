@@ -59,16 +59,31 @@ def together(c, me, other):
         WHERE x.owner=? AND x.visitor=?""", (other, me)).fetchone()[0]
 
 
+def public_nicknames(c, owners):
+    """Only a chosen nickname for an already-authorized public garden; no account-name fallback."""
+    if not owners:
+        return {}
+    marks = ','.join('?' for _ in owners)
+    return {r['id']: r['nickname'] for r in c.execute(
+        f"SELECT id,nickname FROM students WHERE id IN ({marks}) AND nickname IS NOT NULL AND nickname<>''", tuple(owners))}
+
+
 def garden_view(c, me, target, today, names=None, journals=None):
     """The one garden projection an authorized visitor sees, in a visit or in the feed."""
     other = target['owner']
     mine = me == other
     growth = garden_level_progress(c, other, persist=False)
     order = garden_order(c, other, growth)
-    # Members see whose garden it is. Visitors without an account get no name at all.
-    names = (names or member_names(c)) if me else {}
-    # A nameless garden must not lead a visitor to a journal that carries its writer's name.
+    # Signed-in members and teachers see the existing social display name.
+    # A signed-out visitor sees only an explicitly chosen nickname on a public garden.
+    # Journal, comments and member actions remain independently gated.
     reader = bool(me or context.auth())
+    if reader:
+        names = names if names is not None else member_names(c)
+    elif target['audience'] == 'public':
+        names = names if names is not None else public_nicknames(c, [other])
+    else:
+        names = {}
     journal = (latest_shared(c, [other], me, today) if journals is None else journals).get(other) if reader else None
     house = greenhouse(c, other, growth, order)
     # Which plants these are opens the owner's own entries from those days. Nobody else is told.
@@ -109,7 +124,8 @@ def feed(c, me, data, today):
     ranked.sort(key=lambda entry: entry[0])
     rest = [entry for entry in ranked if entry[0] > after]
     page = rest[:FEED_PAGE]
-    names = member_names(c) if me and page else None
+    names = (member_names(c) if me or context.auth() else
+             public_nicknames(c, [row['owner'] for _, _, row in page if row['audience'] == 'public'])) if page else {}
     journals = latest_shared(c, [row['owner'] for _, _, row in page], me, today) if me or context.auth() else {}
     return private_json(more=len(rest) > FEED_PAGE, after=page[-1][0] if page else after,
                         items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today, names, journals))

@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {learningToolsSource} from './studio-sources.mjs';
 
+const gardenArtSource=()=>['garden-growth.js','garden-art.js'].map(name=>readFileSync(new URL('../frontend/js/'+name,import.meta.url),'utf8')).join('\n');
+
 const studioDates = readFileSync(new URL('../frontend/js/studio-dates.js', import.meta.url),'utf8');
 const source = readFileSync(new URL('../frontend/js/speech-engine.js', import.meta.url), 'utf8');
 const engine = vm.runInNewContext(source + '\n;StudioSpeechEngine', { setInterval, clearInterval });
@@ -876,7 +878,7 @@ test('journal audio fades reach the intended volume and cancel stale transitions
 // Garden artwork fixtures for the leaf meter and botanical collection. Ignore tiny engine-specific
 // floating-point differences, but preserve the SVG structure, colours and geometry.
 test('shared garden art preserves all growth stages and seeded artwork', () => {
-  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const source = gardenArtSource();
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   assert.ok(Object.isFrozen(art));
   const samples = [
@@ -903,7 +905,7 @@ test('shared garden art preserves all growth stages and seeded artwork', () => {
 });
 
 test('Garden milestones use matching watercolor goals and reset the five leaves', () => {
-  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const source = gardenArtSource();
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   for(const filename of ['leaves','buds','kernels','watering-pot']){
     const asset=readFileSync(new URL(`../static/garden/${filename}.webp`,import.meta.url));
@@ -916,10 +918,10 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
     if(seen.has(fruit))continue;
     seen.add(fruit);
     const intervals=[
-      [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until it grows'],
+      [0,5,'sprout','Until it sprouts'],[5,15,'leaves','Until its leaves unfold'],
       [15,35,'bud','Until it buds'],[35,60,'blossom','Until it blossoms'],
-      ...(fruit?[[60,80,'fruit','Until it fruits'],[80,90,'seed','Until it seeds']]:[[60,90,'seed','Until it seeds']]),
-      [90,100,'buried','Until a seed is buried']
+      ...(fruit?[[60,80,'fruit','Until it bears fruit'],[80,90,'seed','Until its fruit ripens']]:[[60,90,'seed','Until its seeds mature']]),
+      [90,100,'buried','Until a new seed is planted']
     ];
     const targets=new Set();
     for(let n=0;n<=99;n++){
@@ -930,6 +932,8 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
       assert.deepEqual(Array.from(g.leaves),expected);
       assert.equal(g.bloomed,n>=43);
       assert.equal(g.target,target);assert.equal(g.goal,goal);
+      const ko={sprout:'새싹이 나기까지',leaves:'잎이 펼쳐지기까지',bud:'꽃봉오리가 맺히기까지',blossom:'꽃이 피기까지',fruit:'열매가 맺히기까지',seed:fruit?'열매가 익기까지':'씨앗이 여물기까지',buried:'새로운 씨앗을 심기까지'};
+      assert.equal(g.goalKorean,ko[target]);
       const marker={sprout:'sprouting',leaves:'leaf',bud:'bud',blossom:'bloom',fruit:'fruit-forming',seed:fruit?'fruit-ripening':'pod',buried:'water'}[target];
       assert.equal(g.marker,marker);
       const svg=art.meter(g);
@@ -958,7 +962,7 @@ test('Garden milestones use matching watercolor goals and reset the five leaves'
 });
 
 test('garden gains split at each milestone and end on the real meter state', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
   const owner='student:gain',plain=value=>JSON.parse(JSON.stringify(value));
   const units=(cycle,n)=>art.growth('',n,cycle,null,owner).leaves.reduce((a,b)=>a+b,0);
@@ -986,7 +990,7 @@ test('garden gains split at each milestone and end on the real meter state', () 
 });
 
 test('Repainted garden sheets get a new address', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const hash=createHash('sha256');
   for(const name of ['buds','flowers','fruit','growth','kernels','leaves','paper','seeds','watering-pot',...Array.from({length:30},(_,i)=>`species-${i}`)])hash.update(readFileSync(new URL(`../static/garden/${name}.webp`,import.meta.url)));
   // Browsers keep the sheets for 30 days: after repainting, raise artVersion and update both values.
@@ -994,7 +998,7 @@ test('Repainted garden sheets get a new address', () => {
 });
 
 test('Leaves and flowers on one plant differ in view, tint and shape', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const styles=readFileSync(new URL('../frontend/styles/garden-illustration.html',import.meta.url),'utf8');
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
   assert.equal(styles.match(/paper\.webp\?v=(\d+)/)[1],source.match(/const artVersion=(\d+);/)[1]);
@@ -1031,7 +1035,7 @@ test('Leaves and flowers on one plant differ in view, tint and shape', () => {
 });
 
 test('Every stalk carries one opaque bud or blossom as the garden opens', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
   for(let cycle=0;cycle<art.speciesCount;cycle++){
     const {key}=art.variety(owner,cycle);
@@ -1064,7 +1068,7 @@ test('Every stalk carries one opaque bud or blossom as the garden opens', () => 
 });
 
 test('Each garden species has its own stems and sets fruit or seeds at existing flowers', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',forms=new Set();
   for(let cycle=0;cycle<art.speciesCount;cycle++){
     const {key,fruit}=art.variety(owner,cycle);
@@ -1089,7 +1093,7 @@ test('Each garden species has its own stems and sets fruit or seeds at existing 
 });
 
 test('A growing plant keeps its first leaves, loads its spurs and prepares the next pot',()=>{
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog';
   for(let cycle=0;cycle<art.speciesCount;cycle++){
     const {key,leaf,fruit,bare}=art.variety(owner,cycle);
@@ -1125,7 +1129,7 @@ test('A growing plant keeps its first leaves, loads its spurs and prepares the n
 });
 
 test('Young plants are never mirror images and never lose all their leaves', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt'),owner='garden-catalog',lean=new Set();
   for(let cycle=0;cycle<art.speciesCount;cycle++){
     for(let n=5;n<35;n++)assert.ok(art.plant(2,n,cycle,owner).match(/skewX/g)?.length>=2,`${cycle} at ${n}`);
@@ -1138,7 +1142,7 @@ test('Young plants are never mirror images and never lose all their leaves', () 
 });
 
 test('Every stage uses the species own seed, leaf, bud and flower', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
   const owner='garden-catalog',bare=['cherry','cornel','plum','azalea','magnolia','forsythia'];
   for(let cycle=0;cycle<art.speciesCount;cycle++){
@@ -1165,7 +1169,7 @@ test('Every stage uses the species own seed, leaf, bud and flower', () => {
 });
 
 test('Each garden variety sprouts in five distinct frames in the pot and progress strip', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
   assert.equal(art.speciesCount,30);
   const owner='garden-catalog',seen=new Set();
@@ -1187,14 +1191,14 @@ test('Each garden variety sprouts in five distinct frames in the pot and progres
     assert.equal((strip.match(/data-garden-marker="sprouting"/g)||[]).length,5);
     assert.doesNotMatch(strip,/garden-leaf-wash|NaN|undefined/);
     assert.equal((strip.match(/garden-foliage/g)||[]).length,4);
-    assert.equal(state(5).goal,'Until it grows');
+    assert.equal(state(5).goal,'Until its leaves unfold');
     assert.equal(state(5).progress,0);
   }
   assert.equal(seen.size,art.speciesCount);
 });
 
 test('Each fruit-bearing species uses five distinct forming and ripening paintings in order', () => {
-  const source=readFileSync(new URL('../frontend/js/garden-art.js',import.meta.url),'utf8');
+  const source=gardenArtSource();
   const art=vm.runInNewContext(source+'\n;StudioGardenArt');
   const owner='student:fixture';
   for(let cycle=0;cycle<30;cycle++){
@@ -1217,7 +1221,7 @@ test('Each fruit-bearing species uses five distinct forming and ripening paintin
 });
 
 test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed', () => {
-  const source = readFileSync(new URL('../frontend/js/garden-art.js', import.meta.url), 'utf8');
+  const source = gardenArtSource();
   const art = vm.runInNewContext(source + '\n;StudioGardenArt');
   const owner = 'student:fixture';
   const species = new Set(), ids = new Set();
@@ -1235,13 +1239,13 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
       assert.equal(state(n).goal,'Until it blossoms');
       assert.equal(state(n).marker,'bloom');
     }
-    assert.equal(state(60).goal,plant.fruit?'Until it fruits':'Until it seeds');
-    assert.equal(state(80).goal,'Until it seeds');
+    assert.equal(state(60).goal,plant.fruit?'Until it bears fruit':'Until its seeds mature');
+    assert.equal(state(80).goal,plant.fruit?'Until its fruit ripens':'Until its seeds mature');
     assert.equal(state(59).progress,24/25);
     assert.equal(state(60).progress,0);
     assert.equal(state(80).progress,plant.fruit?0:2/3);
     assert.equal(state(90).progress,0);
-    assert.equal(state(99).goal,'Until a seed is buried');
+    assert.equal(state(99).goal,'Until a new seed is planted');
     assert.equal(state(99).progress,.9);
     for(const n of [90,95,99]){
       const current=art.plant(4,n,cycle,owner,'active',0,undefined,true);
@@ -1250,7 +1254,7 @@ test('Garden cycles through 30 species, five leaves, bloom and fruit or dry seed
       assert.doesNotMatch(current,/growth\.webp|flowers\.webp|fruit\.webp|seeds\.webp|garden-crown/);
       assert.match(art.meter(state(n)),/watering-pot\.webp/);
     }
-    for(const n of [90,95,99])assert.equal(state(n).phase,'Until a seed is buried');
+    for(const n of [90,95,99])assert.equal(state(n).phase,'Until a new seed is planted');
     assert.doesNotMatch(art.plant(4,89,cycle,owner,'active',0,undefined,true),/watering-pot/);
     assert.doesNotMatch(art.plant(4,99,cycle,owner),/watering-pot/);
     assert.equal((art.meter(state(59)).match(/viewBox="0 0 30 26"/g)||[]).length,5);
