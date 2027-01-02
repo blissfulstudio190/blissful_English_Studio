@@ -7419,14 +7419,14 @@ class BrowserDiary(unittest.TestCase):
                     page.evaluate("z=>document.documentElement.style.zoom=z",zoom)
                     select(paragraph)
                     controls=tools.locator('button')
-                    expect(controls).to_have_count(4)
-                    for i,label in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가')):
+                    expect(controls).to_have_count(5)
+                    for i,label in enumerate(('단어장에 추가','오답노트에 추가','사전','스크랩에 추가','쉐도잉 연습장에 추가')):
                         expect(controls.nth(i)).to_have_accessible_name(label)
                     vocab=tools.get_by_role('button',name='단어장에 추가',exact=True)
                     self.assertEqual(vocab.evaluate("b=>getComputedStyle(b,'::before').content"),'"+"')
-                    self.assertEqual(controls.all_inner_texts(),['단어장','오답','사전','스크랩'])
+                    self.assertEqual(controls.all_inner_texts(),['단어장','오답','사전','스크랩','연습장'])
                     self.assertEqual(controls.evaluate_all("bs=>bs.map(b=>b.dataset.notebookAction)"),
-                                     ['vocab','mistake','dictionary','scrap'])
+                                     ['vocab','mistake','dictionary','scrap','practice'])
                     expect(vocab.locator('svg')).to_have_css('width','26px')
                     expect(vocab.locator('svg')).to_have_css('height','30px')
                     self.assert_scrap_icon(controls.nth(3))
