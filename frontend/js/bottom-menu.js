@@ -14,7 +14,7 @@ window.StudioBottomMenu=(()=>{
  const serviceIds=places.filter(([key])=>key!=='profile').map(place=>place[3]);
  const go={
   learning:openLearningOverview,
-  toofish:()=>view(document.getElementById('homeFeed')?'account':'dailyBeatitudes'),
+  toofish:()=>view('dailyBeatitudes'),
   favbread:()=>window.studioSevenBeatitudes?window.studioSevenBeatitudes.openPost(''):view('sevenBeatitudes'),
   treedays:()=>config.gardenBrowsing?window.studioFriends.explore():openLearningOverview(),
   profile:()=>view('profile')

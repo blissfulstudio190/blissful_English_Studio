@@ -14,6 +14,28 @@ function button(text,cls,fn){
  return action;
 }
 
+// Compact carousel position, shared by the light content home and the full Toofish viewer.
+// At most seven dots: the smaller end dots indicate pictures outside this window.
+function studioPageDots(element,total){
+ element.setAttribute('role','progressbar');
+ element.setAttribute('aria-label','그림 진행 상황');
+ element.setAttribute('aria-valuemin','1');element.setAttribute('aria-valuemax',String(total));
+ const size=Math.min(7,total),dots=Array.from({length:size},()=>make('span','post-page-dot'));
+ for(const dot of dots)dot.setAttribute('aria-hidden','true');
+ element.replaceChildren(...dots);
+ return at=>{
+  const start=Math.max(0,Math.min(total-size,at-Math.floor(size/2)));
+  dots.forEach((dot,i)=>{
+   const page=start+i;
+   dot.classList.toggle('is-current',page===at);
+   dot.classList.toggle('is-edge',page!==at&&(i===0&&start>0||i===size-1&&start+size<total));
+   dot.dataset.page=String(page+1);
+  });
+  element.setAttribute('aria-valuenow',String(at+1));
+  element.setAttribute('aria-valuetext',(at+1)+' / '+total);
+ };
+}
+
 // STUDIO_APP_CONTROLS
 // A script's own styles follow the site's. On a shared post those stand after the first picture (studio_shared_post.py).
 function addStudioStyle(style){(document.getElementById('studioStyles')?.parentNode||document.head).append(style)}

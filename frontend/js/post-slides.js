@@ -538,13 +538,31 @@ function postSlideActions(actions,tools){
  actions.classList.add('post-slides-actions');
  if(tools)actions.append(tools.quick);
 }
+// The same current-picture controls power the board and the opened post. Build
+// menu items at open time (a swipe or completed save may have repainted them).
+function postSlideLearningItems(root){
+ if(!root)return [];
+ const selectors=['.post-cut-quick button','.picture-word-heading .post-cut-add','.picture-extras button','.post-slides-study'];
+ return [...root.querySelectorAll(selectors.join(','))].filter(source=>!source.hidden).map(source=>{
+  const all=source.classList.contains('post-cut-all')||source.getAttribute('aria-label')==='모든단어 단어장에 추가',add=source.classList.contains('post-cut-add');
+  const scrap=source.classList.contains('post-cut-scrap'),study=source.classList.contains('post-slides-study');
+  const text=source.textContent.trim(),label=source.getAttribute('aria-label');
+  const name=all?'단어추가 · '+(label||text):add?'단어추가 · '+(label||text):
+   study?'공부하기':scrap&&text!=='스크랩'?(label||'스크랩한 그림 '+text):text;
+  const item=button(name,'secondary',()=>{if(source.isConnected&&!source.disabled)source.click()});
+  item.disabled=source.disabled;item.dataset.postMenuAction=study?'study':scrap?'scrap':all?'all-words':add||text==='단어추가'?'words':'vocabulary';
+  return item;
+ }).sort((a,b)=>Number(a.dataset.postMenuAction==='study')-Number(b.dataset.postMenuAction==='study')||Number(a.dataset.postMenuAction==='scrap')-Number(b.dataset.postMenuAction==='scrap'));
+}
 function postSlideMenu(post,items){
  const list=items.filter(Boolean);
  const open=studioMoreControl(button('','secondary post-slides-more',()=>{
   const sheet=make('dialog','post-slides-sheet');sheet.setAttribute('aria-label',post.title+' · 더보기');
   // Sharing keeps the sheet open for its status; other choices close it before they act.
-  for(const item of list)item.classList.add('post-sheet-item');
-  sheet.append(...list);
+  const root=open.closest('.daily-post')||$('#dailyPostPopupBody')?.querySelector('.daily-post');
+  const entries=[...postSlideLearningItems(root),...list];
+  for(const item of entries)item.classList.add('post-sheet-item');
+  sheet.append(...entries);
   // Credits the licences ask for, out of the way of the story.
   const credit=(open.closest('.daily-post')||$('#dailyPostPopup'))?.querySelector('.post-music .music-credit');
   if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
@@ -633,14 +651,8 @@ function postSlides(post,start=0,open=false){
  // Only after the last picture, and only within the same series.
  const on=following?button('다음 화 ›','post-slides-next',()=>openNextEpisode(following.id)):null;
  if(on){on.setAttribute('aria-label','다음 화: '+following.title);on.title=following.title}
- // Keep the progress bar visible in detail, including beside the next episode.
- if(open){
-  count.hidden=true;
-  bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','그림 진행 상황');
-  bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax',String(total));
- }else bar.setAttribute('aria-hidden','true');
- const ends=[open?null:study,on].filter(Boolean);
- bar.append(make('span'));
+ // All entry points use the same bounded dot window and exact page count.
+ const paintDots=studioPageDots(bar,total),ends=[open?null:study,on].filter(Boolean);
  let at=first,width=0,seen=false;
  // Keep the next picture ready, not the next two plus the previous one.
  function load(){
@@ -656,12 +668,7 @@ function postSlides(post,start=0,open=false){
   // At either end a swipe past the picture can trigger browser history.
   // Keep vertical scrolling and pinch zoom available at both edges.
   track.style.touchAction=!at?'pan-right pan-y pinch-zoom':next.hidden?'pan-left pan-y pinch-zoom':'';
-  bar.firstChild.style.width=(at+1)/total*100+'%';
-  if(open){
-   bar.setAttribute('aria-valuenow',String(at+1));
-   bar.title=total+'장 중 '+(at+1)+'번째';
-   bar.setAttribute('aria-valuetext',bar.title);
-  }else bar.hidden=!!ends.length&&at===total-1;
+  paintDots(at);
   if(on)on.hidden=at!==total-1;
   if(seen)load();
  }
