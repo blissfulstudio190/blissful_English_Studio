@@ -10434,6 +10434,7 @@ class BrowserDiary(unittest.TestCase):
             expect(popup.get_by_text('응원도 함께 전할 수 있어요.',exact=True)).to_have_count(0)
             expect(popup.locator('.garden-water-ko')).to_have_count(0)
             expect(popup).to_have_attribute('aria-describedby','gardenWaterEnglish')
+            first_quote=popup.locator('.garden-water-en').inner_text()
             first_examples=popup.locator('.garden-encourage-choices button span').all_text_contents()+[field.get_attribute('placeholder')]
             self.assertEqual(len(set(first_examples)),4)
             field.fill('Not sent')
@@ -10443,6 +10444,7 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_water WHERE owner='writer' AND visitor='reader'").fetchone()[0],0)
             card.locator('.garden-post-water').click()
             expect(popup.locator('.garden-encourage-choices button')).to_have_count(3)
+            self.assertNotEqual(popup.locator('.garden-water-en').inner_text(),first_quote)
             next_examples=popup.locator('.garden-encourage-choices button span').all_text_contents()+[field.get_attribute('placeholder')]
             self.assertEqual(len(set(next_examples)),4)
             self.assertFalse(set(first_examples)&set(next_examples))
