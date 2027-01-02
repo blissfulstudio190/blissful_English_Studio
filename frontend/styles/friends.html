@@ -169,9 +169,11 @@
  .garden-encourage-form textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:64px;font:inherit}
  .garden-encourage-form button[type=submit]{min-height:44px;min-width:0;overflow:hidden;text-overflow:ellipsis}
  .garden-encouragements,.garden-waterers-inline{padding:4px 12px;border-top:1px solid #e4e9e0;min-width:0}
- .garden-encouragements summary,.garden-waterers-inline summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#40574a}
- .garden-encouragements summary::after,.garden-waterers-inline summary::after{content:'⌄';margin-inline-start:auto}
- .garden-encouragements[open] summary::after,.garden-waterers-inline[open] summary::after{content:'⌃'}
+ .garden-encouragements summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:#40574a}
+ .garden-encouragements summary::after{content:'⌄';margin-inline-start:auto}
+ .garden-encouragements[open] summary::after{content:'⌃'}
+ .garden-waterers-inline[hidden]{display:none}
+ .garden-post-actions button.garden-post-count[aria-controls]{min-width:44px;min-height:44px}
  .garden-encouragement-entry{display:flex;gap:10px;padding:8px 0;border-top:1px solid #e4e9e0;min-width:0}
  .garden-encouragement-entry>div{flex:1;min-width:0;overflow-wrap:anywhere}
  .garden-encouragement-entry p{margin:4px 0;white-space:pre-wrap}
