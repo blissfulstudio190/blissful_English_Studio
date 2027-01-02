@@ -91,7 +91,29 @@ class ContactAgent(unittest.TestCase):
                 response = client.get(path)
                 self.assertEqual(response.status_code, 302)
                 self.assertEqual(response.headers['Location'], '/?page=home&entry=contactCenterOpen')
+                self.assertIn('no-store', response.headers['Cache-Control'])
         self.assertEqual(self.client().head('/contact').status_code, 302)
+
+    def test_public_link_aliases_keep_existing_role_specific_destinations(self):
+        destinations = {'/booking': '/#booking', '/pricing': '/?page=home&entry=homePrices',
+                        '/trial': '/?page=trial', '/signup': '/?page=signup',
+                        '/login': '/?page=login', '/about': '/?page=about'}
+        for path, destination in destinations.items():
+            self.assertEqual(self.client().get(path).headers['Location'], destination)
+        self.assertEqual(self.client('alice').get('/booking').headers['Location'], '/?page=booking')
+        self.assertEqual(self.client('alice').get('/pricing').headers['Location'], '/?page=passes')
+        with patch('studio_home_routes.settings.REVIEW_MODE', True):
+            self.assertEqual(self.client().get('/contact').status_code, 404)
+
+    def test_public_link_only_preserves_allowlisted_acquisition_and_optout(self):
+        client = self.client()
+        expected = '/?page=home&entry=contactCenterOpen'
+        self.assertEqual(client.get('/contact?from=kakao&email=private%40example.invalid&entry=admin').headers['Location'],
+                         expected + '&utm_source=kakao&utm_medium=social')
+        self.assertEqual(client.get('/contact?utm_source=google_maps&utm_medium=referral&analytics=off').headers['Location'],
+                         expected + '&utm_source=google_maps&utm_medium=referral&analytics=off')
+        self.assertEqual(client.get('/contact?utm_source=private%40example.invalid').headers['Location'], expected)
+        self.assertEqual(client.get('/booking?from=instagram').headers['Location'], '/?utm_source=instagram&utm_medium=social#booking')
 
     def test_public_question_is_answered_and_only_the_enquiry_is_sent(self):
         client = self.client('alice')

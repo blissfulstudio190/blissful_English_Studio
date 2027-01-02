@@ -196,3 +196,31 @@ test('a shared journal is counted by size and way only, and only with consent',(
   assert.equal(JSON.stringify(b.messages).includes('private'),false);
  }
 });
+
+test('support funnel keeps only method and allowlisted channel, subject and email never leave',()=>{
+ for(const channel of ['kakao','instagram','google_maps']){
+  const b=browser({url:'https://studio.example/?page=home&entry=contactCenterOpen&utm_source='+channel+'&utm_medium=referral&email=private',storage:new Map([[consentKey,'yes']])});
+  b.api.view('account');b.ready();
+  assert.equal(b.api.send('support_open',{email:'private',question:'private'}),true);
+  assert.equal(b.api.send('support_started',{method:'ai',question:'private'}),true);
+  assert.equal(b.api.send('support_started',{method:'agent',email:'private'}),true);
+  assert.equal(b.api.send('support_started',{method:'private'}),false);
+  assert.equal(b.messages.at(-1).source,channel);
+  assert.deepEqual({...b.messages.at(-1).params},{method:'agent'});
+  assert.equal(JSON.stringify(b.messages).includes('private'),false);
+  const frame=statsFrame();
+  frame.emit('account','support_open',{question:'private'},{source:channel,medium:'referral'});
+  frame.emit('account','support_started',{method:'ai',email:'private'});
+  frame.emit('account','support_started',{method:'private'});
+  const events=frame.window.dataLayer.map(a=>Array.from(a)).filter(a=>a[0]==='event');
+  assert.equal(events.length,2);
+  assert.equal(events[1][2].method,'ai');
+  assert.equal(JSON.stringify(events).includes('private'),false);
+ }
+ for(const opts of [{},{teacher:true,storage:new Map([[consentKey,'yes']])},{webdriver:true,storage:new Map([[consentKey,'yes']])}]){
+  const b=browser(opts);b.api.view('account');
+  assert.equal(b.api.send('support_open'),false);
+  assert.equal(b.api.send('support_started',{method:'ai'}),false);
+  assert.equal(b.messages.length,0);
+ }
+});
