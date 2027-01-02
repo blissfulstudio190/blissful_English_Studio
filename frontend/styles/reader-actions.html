@@ -68,18 +68,18 @@ button.study-shadow-toggle[aria-pressed=true]:enabled,
   #practiceWhole{max-width:720px;margin-inline:auto;&>summary{padding:10px 0;min-height:44px;box-sizing:border-box;cursor:pointer}&>p{margin:0;white-space:pre-wrap}}
   .reader-shadow-compact{display:grid;gap:10px;max-width:720px;margin:0 auto;padding:0;border:0;min-width:0;background:none;& :is(h4,p){margin:0}& select{min-width:0;width:100%;min-height:44px}& summary{min-height:44px;box-sizing:border-box;padding:10px 0;cursor:pointer}&>.message{min-height:1.6em}}
   .reader-shadow-dock{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;box-sizing:border-box;width:100%;min-width:0;padding:12px;background:#f0f5ed;border-color:#c9d8c3}
-  .reader-shadow-dock :is(.learning-actions,.shadow-segment-navigation){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;&>button{min-width:44px;min-height:44px!important;margin:0}}
+  .reader-shadow-dock :is(.learning-actions,.shadow-segment-navigation){display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;margin:0;&>button{min-width:44px;max-width:100%!important;min-height:44px!important;margin:0;white-space:normal!important}}
   .reader-shadow-dock .speech-control-label{display:inline!important}
-  .reader-dock-row{display:flex;align-items:center;gap:8px;min-width:0;&>.shadow-studio-next{width:auto;min-height:44px;margin:0 0 0 auto}}
+  .reader-dock-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;&>.shadow-studio-next{width:auto;min-height:44px;margin:0 0 0 auto}}
   #practiceFilter>button::before{display:none}
   &>.hero{align-items:center}
-  .reader-shadow-dock .practice-record{min-width:118px!important;background:#e9e0f1;border:1px solid #c9b7dc;color:#513b68;font-size:18px}
+  .reader-shadow-dock .practice-record{min-width:min(118px,100%)!important;padding-inline:6px!important;background:#e9e0f1;border:1px solid #c9b7dc;color:#513b68;font-size:18px}
   .reader-shadow-dock .diary-seek>span{position:static;inline-size:auto;block-size:auto;clip-path:none;overflow:visible;white-space:nowrap;font-size:13px}
   .shadow-studio-hint{font-size:15px;line-height:1.6;color:#4b5563}
   .shadow-studio-settings-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;&>label{display:grid;gap:4px;min-width:0;font-size:15px;margin:0}}
   .shadow-studio-settings-fields>.shadow-studio-autonext{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;min-height:44px;&>input{width:20px;height:20px;flex:none}}
   .reader-shadow-recording-results{display:grid;gap:8px;min-width:0;padding:12px;background:#fffdf8;border:1px solid var(--studio-surface-border);border-radius:10px;audio{width:100%;min-width:0;margin:0}}
-  .reader-shadow-recording-results>.studio-action-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .reader-shadow-recording-results>.studio-action-group{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,max(104px,(100% - 8px)/2)),1fr));gap:8px}
   :is(.reader-shadow-recording-results>.studio-action-group,.shadow-studio-history-list,.reader-pronunciation-body)>button{width:100%;min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;margin:0}
   .shadow-studio-history-list{display:grid;gap:8px}
  }

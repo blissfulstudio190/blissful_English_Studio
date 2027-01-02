@@ -13005,6 +13005,82 @@ class BrowserDiary(unittest.TestCase):
             bar.get_by_role('link',name='가입하기').click()
             page.wait_for_url('**page=signup**')
 
+    def test_every_reading_screen_adds_to_the_same_private_practice_notebook(self):
+        """The real server and screens: Toofish, My Journal, lesson note, material and the teacher's own list."""
+        import time
+        passages=dict(toofish='Take a short walk before lunch.',journal='A stranger held the door for me today.',
+                      lesson_note='We talked about our weekend plans.',material='The river was quiet this morning.')
+        select="""root=>{const walk=document.createTreeWalker(root,4);let n;
+            while((n=walk.nextNode())&&!/\w+ \w+ \w+/.test(n.data));
+            const field=n.parentElement.closest('[contenteditable=true]');if(field)field.focus();
+            n.parentElement.scrollIntoView({block:'center'});
+            const range=document.createRange();range.selectNodeContents(n);getSelection().removeAllRanges();getSelection().addRange(range)}"""
+        with self.shared_journal_people() as (studio,visit):
+            with studio.db() as c:
+                c.execute("INSERT INTO studio_items(id,kind,owner,payload,created) VALUES('post','daily_marketing','public_marketing',?,?)",(
+                    json.dumps(dict(source='직접 작성',category='Daily English',url='',title='A walk',expression='',content=passages['toofish'],
+                                    published=True,cta=False,shareable=True,rich='',attachment=None)),time.time()))
+                studio.studio_save(c,'note','writer',dict(booking='historical_practice',historical=True,student_name='Mina',lesson_date='2026-12-20',
+                    lesson_start='10:00',title='Weekend',text=passages['lesson_note'],hw_previous='',hw_today=''),'practice-note')
+                studio.studio_save(c,'lesson_material','writer',dict(title='River',text=passages['material'],attachment=None),'practice-material')
+                day=c.execute("SELECT day FROM private_diary WHERE owner='writer'").fetchone()[0]
+            saved=lambda owner:[json.loads(r[0]) for r in studio_rows(studio,owner)]
+            def studio_rows(studio,owner):
+                with studio.db() as c:
+                    return c.execute("SELECT payload FROM studio_items WHERE owner=? AND kind='shadow_practice' ORDER BY created",(owner,)).fetchall()
+            screens=dict(toofish=("view('dailyBeatitudes')",'#dailyPostPopupBody .daily-post'),
+                         journal=(f"view('studentJournalPage',false,{{journalPane:'entry:{day}'}})",'#studentJournalPage .diary-rich-editor'),
+                         lesson_note=("showLessonNote('historical_practice','')",'#lessonNoteBody .lesson-note-main'),
+                         material=("openMaterials('','practice-material')",'#studentMaterialPreview'))
+            for person,width in (('writer',390),('teacher',1366)):
+                page=visit(person,'/',width)
+                errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                for kind,(opening,where) in screens.items():
+                    if person=='teacher' and kind!='toofish':continue
+                    with self.subTest(person=person,kind=kind):
+                        page.evaluate(opening)
+                        if kind=='toofish':
+                            # The list only previews a post. Its tools belong to the opened one.
+                            page.locator('#dailyBeatitudes').get_by_text('A walk',exact=True).first.click()
+                        place=page.locator(where).filter(has_text=passages[kind]).first
+                        expect(place).to_be_visible()
+                        place.evaluate(select)
+                        add=page.locator('.notebook-selection-tools button[data-notebook-action=practice]:visible')
+                        expect(add).to_have_count(1)
+                        self.capture(page,f'practice-{person}-{kind}')
+                        add.click()
+                        choices=page.locator('.practice-add-choice button')
+                        expect(choices).to_have_text(['추가만 하기','추가하고 바로 연습'])
+                        self.capture(page,f'practice-{person}-{kind}-choice')
+                        view=page.evaluate('currentStudioView')
+                        choices.first.click()
+                        expect(choices).to_have_count(0)
+                        expect(page.locator('.saved-notice')).to_contain_text('연습장에 추가되었습니다')
+                        self.assertEqual(page.evaluate('currentStudioView'),view)
+                        if kind=='toofish':
+                            page.keyboard.press('Escape')
+                            expect(page.locator('#dailyPostPopup')).not_to_be_visible()
+                        row=saved(person)[-1]
+                        self.assertEqual((row['text'],row['source_kind']),(passages[kind],kind))
+                self.assertEqual(errors,[])
+            self.assertEqual(len(saved('writer')),4)
+            self.assertEqual(len(saved('teacher')),1)
+            self.assertEqual(saved('reader'),[])
+            # My Notebook opens it by a readable name, and the source may disappear without losing the passage.
+            with studio.db() as c:c.execute("DELETE FROM studio_items WHERE id IN ('post','practice-note','practice-material')")
+            page=visit('writer','/')
+            page.evaluate("view('myLessons',false,{learningPane:'notebook'})")
+            opener=page.locator('#notebookPracticeOpen')
+            opener.evaluate("e=>e.closest('#notebookNavigation').classList.remove('hidden')")
+            for width in (320,390,1366):
+                page.set_viewport_size(dict(width=width,height=844))
+                self.assertGreaterEqual(opener.evaluate('e=>parseFloat(getComputedStyle(e).fontSize)'),13)
+                self.assertTrue(opener.evaluate('e=>e.scrollWidth<=e.clientWidth+1&&e.offsetHeight>=44'),width)
+            opener.evaluate('e=>e.click()')
+            expect(page.locator('#practiceItems article')).to_have_count(4)
+            for text in passages.values():expect(page.locator('#practiceItems')).to_contain_text(text)
+            self.capture(page,'practice-list')
+
     def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
         with self.shared_journal_people() as (studio,visit):
             page=visit('reader')

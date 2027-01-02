@@ -148,7 +148,7 @@ window.studioPracticeNotebook=(()=>{
  };
  $p('practiceDetailClose').onclick=()=>host.querySelector('.inline-study').requestClose();
  $p('notebookPracticeOpen').onclick=()=>open({practiceFrom:'myLessons'});
- $p('readerPracticeOpen').onclick=()=>open({practiceFrom:'teacherReaderPage'});
+ notebookLabel($p('readerPracticeOpen'),'practice').onclick=()=>open({practiceFrom:'teacherReaderPage'});
  $p('practiceBack').onclick=()=>returnView==='myLessons'?view('myLessons',false,{learningTab:'vocab'}):returnView==='teacherReaderPage'?view(returnView):history.back();
  // Coming back from another device or app shows what was done there.
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&visible()&&!selected)void load()});
