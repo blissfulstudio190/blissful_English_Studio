@@ -192,6 +192,9 @@
  #homeFeed .home-post-title{font-size:15px}
  #homeSections button{padding-inline:4px;gap:6px}
 }
+@media screen and (max-width:600px){
+ body[data-studio-session-role="student"] #homeFeed:has(#homeFeedKind option[value="toofish"]:checked)>.home-feed-heading{display:none}
+}
 /* On a phone one post fills the row and its whole picture shows, in the 4:5 shape of the slides. */
 @media screen and (max-width:600px){
  #homePosts:not([hidden]){grid-template-columns:minmax(0,1fr);gap:16px}
@@ -205,9 +208,10 @@
  #homeFeed .home-post-track::-webkit-scrollbar{display:none}
  #homeFeed .home-post-track>:is(picture,img){position:relative;flex:0 0 100%;width:100%;height:100%;scroll-snap-align:start;scroll-snap-stop:always}
  #homeFeed .home-post-foot{position:relative;display:flex;align-items:center;justify-content:center;min-height:24px;padding:0 64px}
- #homeFeed .home-post-bar{flex:1;max-width:220px;height:3px;border-radius:999px;background:#e3dcea;overflow:hidden}
- #homeFeed .home-post-bar>i{display:block;height:100%;border-radius:inherit;background:#6b4a97;transition:width .2s}
- @media (prefers-reduced-motion:reduce){#homeFeed .home-post-bar>i{transition:none}}
+ #homeFeed .home-post-bar{display:flex;align-items:center;justify-content:center;gap:5px;min-height:24px}
+ #homeFeed .post-page-dot{display:block;flex:none;width:7px;height:7px;border-radius:50%;background:#d9d5df}
+ #homeFeed .post-page-dot.is-current{width:9px;height:9px;background:#9274b6}
+ #homeFeed .post-page-dot.is-edge{width:5px;height:5px}
  #homeFeed .home-post-count{position:absolute;right:2px;color:#3f364b;font:400 15px/24px var(--studio-ui-font);white-space:nowrap}
  #homeFeed .home-post-next{display:flex;align-items:center;min-height:44px;color:#553c80;font-size:16px;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
  #homeFeed .home-post-next[hidden]{display:none}
