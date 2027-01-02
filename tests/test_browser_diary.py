@@ -10888,7 +10888,7 @@ class BrowserDiary(unittest.TestCase):
             again=visit()
             # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
             everything(again,15,named=False)
-            # The teacher browses the same public feed, without member actions.
+            # The teacher browses the same public feed with public social display names, without member actions.
             teacher=visit(teacher=True)
             expect(teacher.locator('.garden-feed-own')).to_be_empty()
             expect(teacher.locator('.garden-post button:not(.garden-post-comment,.garden-line):visible')).to_have_count(0)
@@ -10897,7 +10897,14 @@ class BrowserDiary(unittest.TestCase):
             if preview:teacher.wait_for_timeout(300);teacher.screenshot(path=preview+'/reports.png')
             reported.get_by_role('button',name='유지').click()
             expect(reported).to_be_hidden()
-            everything(teacher,15,named=False)
+            everything(teacher,15,named=True)
+            expect(teacher.locator('#neighborsBoard')).not_to_contain_text('Quinn')
+            expect(teacher.locator('.garden-post-name').first).to_be_visible()
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                teacher.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(teacher.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                for header in teacher.locator('.garden-post-head').all():
+                    self.assertTrue(header.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
             # Reading comments and removing one is all the teacher can do here.
             minty=teacher.get_by_role('article').filter(has=teacher.get_by_role('button',name='댓글 2개'))
             minty.get_by_role('button',name='댓글 2개').click()

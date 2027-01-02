@@ -709,7 +709,7 @@ window.studioFriends=(()=>{
   }
   const scene=item=>greenhouseScene(item,revealGreenhouse);
   function card(item,shownHere=onFeed,changed=()=>{}){
-   const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?button(item.name,'garden-post-name',()=>void visit(item.code)):'',
+   const box=make('article','garden-post'),head=make('div','garden-post-head'),name=item.name?(member()?button(item.name,'garden-post-name',()=>void visit(item.code)):make('strong','garden-post-name',item.name)):'',
     actions=make('div','garden-post-actions'),said=make('p','tiny');
    // Reserve the room immediately. A journal needs the painted silhouette
    // for its text, and the current member's pots must be keyboard-ready.
