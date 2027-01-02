@@ -1,55 +1,14 @@
 // Pure, deterministic artwork shared by the student and teacher learning views.
 const StudioGardenArt = (() => {
-const bloomAt=43, formAt=60, fruitAt=80, ripeAt=90;
-const meterSteps=5;
+const {bloomAt,formAt,ripeAt}=StudioGardenGrowth;
 // Browsers keep these images for 30 days. Raise this whenever a sheet is repainted.
 const artVersion=7;
-// Keep the stored growth thresholds and species paths intact. Each next milestone
-// has its own label, illustration and five progress illustrations.
-function gardenGoal(n,dry){
- if(n<5)return ['Until it sprouts','sprout',0,5];
- if(n<15)return ['Until it grows','leaves',5,15];
- if(n<35)return ['Until it buds','bud',15,35];
- // Opening and full bloom both belong to the blooming milestone.
- if(n<formAt)return ['Until it blossoms','blossom',35,formAt];
- if(!dry&&n<fruitAt)return ['Until it fruits','fruit',formAt,fruitAt];
- if(n<ripeAt)return ['Until it seeds','seed',dry?formAt:fruitAt,ripeAt];
- return ['Until a seed is buried','buried',ripeAt,100];
-}
-
+// Preserve the public art facade; growth takes a species resolver and no DOM.
 function gardenGrowth(level,points,masterCount=0,lockedLevel=null,identity='',order){
- const n=Math.max(0,Math.min(99,Math.floor(Number(points)||0)));
- const stage=n<5?0:n<15?1:n<35?2:n<formAt?3:4;
- const cycle=Number.isSafeInteger(masterCount)&&masterCount>0?masterCount:0;
- const master=cycle>0&&stage===0;
- const plant=gardenVariety(identity,cycle,order),dry=!plant.fruit;
- const [goal,target,start,end]=gardenGoal(n,dry);
- const marker={sprout:'sprouting',leaves:'leaf',bud:'bud',blossom:'bloom',fruit:'fruit-forming',seed:plant.fruit?'fruit-ripening':'pod',buried:'water'}[target];
- const bloomed=n>=bloomAt;
- // The last seed frame fills the fifth drawing before the meter resets at 5.
- const progress=target==='sprout'?n/(end-1):(n-start)/(end-start);
- const leaves=Array.from({length:meterSteps},(_,i)=>Math.max(0,Math.min(1,progress*meterSteps-i)));
- const phase=target==='buried'?goal:stage===0?(master?'New seed':'Seed'):stage===1?'Sprout':stage===2?'Leaves':
-   !bloomed?'Buds':n<51?'In bloom':n<formAt?'Full bloom':dry?'Developing seeds':
-   n<70?'Young fruit':n<80?'Growing fruit':'Ripening fruit';
- return {level,stage,n,progress,phase,goal,master,lockedLevel,cycle,plant,bloomed,target,marker,leaves};
+ return StudioGardenGrowth.growth(level,points,masterCount,lockedLevel,cycle=>gardenVariety(identity,cycle,order));
 }
-
-// Split a gain into one step per milestone. Totals count 100 points for each finished
-// plant; start and end count filled drawings, so every step ends on a real meter state.
 function gardenGain(from,to,identity='',order){
- const steps=[];
- if(!Number.isSafeInteger(from)||!Number.isSafeInteger(to)||from<0)return steps;
- const state=total=>gardenGrowth('',total%100,Math.floor(total/100),null,identity,order);
- const units=g=>g.leaves.reduce((sum,fill)=>sum+fill,0);
- while(from<to){
-  const g=state(from),goal=from-g.n+gardenGoal(g.n,!g.plant.fruit)[3];
-  const complete=to>=goal;
-  steps.push({cycle:g.cycle,n:g.n,start:units(g),end:complete?meterSteps:units(state(to)),complete});
-  from=complete?goal:to;
- }
- // After a long absence, show the most recent milestones instead of every plant.
- return steps.slice(-6);
+ return StudioGardenGrowth.gain(from,to,cycle=>gardenVariety(identity,cycle,order));
 }
 
 // The goal uses the same watercolor parts as the current plant; buds and
