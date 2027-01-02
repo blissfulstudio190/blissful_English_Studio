@@ -85,6 +85,14 @@ class ContactAgent(unittest.TestCase):
                 c.execute('UPDATE card_invoice_jobs SET state=?,sent_at=? WHERE order_id=?',
                           (state, now if state == 'sent' else None, ident))
 
+    def test_short_contact_link_opens_existing_customer_centre(self):
+        for client in (self.client(), self.client('alice')):
+            for path in ('/contact', '/contact/', '/contact?next=https://example.invalid'):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.headers['Location'], '/?page=home&entry=contactCenterOpen')
+        self.assertEqual(self.client().head('/contact').status_code, 302)
+
     def test_public_question_is_answered_and_only_the_enquiry_is_sent(self):
         client = self.client('alice')
         item, call = self.ask(client, 'answer', '50분 4회권은 190,000원이고 유효기간은 6주예요.')
