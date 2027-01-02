@@ -1876,6 +1876,8 @@ class AttachmentBrowser(unittest.TestCase):
                 else:
                     self.assertLess(media['x'], body['x'])
                 self.assertLess(opened.locator('.daily-actions').bounding_box()['y'], words.bounding_box()['y'])
+                expect(opened.locator('.pdf-study-action')).to_be_visible()
+                self.assertLess(opened.locator('.pdf-study-action').bounding_box()['y'], words.bounding_box()['y'])
                 expect(words.locator('.post-word strong')).to_have_text(['fell down', 'at once', 'disappeared'])
                 self.assertLessEqual(page.locator('#dailyPostPopup').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
                 words.scroll_into_view_if_needed()
@@ -1937,11 +1939,17 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(kept.locator('.scrap-card-state')).to_contain_text('단어 3개')
                 page.wait_for_function(loaded, arg=kept.locator('.scrap-slide').element_handle())
                 self.assertEqual(self.errors, [])
-        # A visitor reads the words and the page without the member's buttons.
+        # Guests can discover PDF practice; saving vocabulary still requires a member.
         guest = self.open(390, path='?page=daily-beatitudes&post=' + post)
         words = guest.locator('#dailyPostPopupBody .post-pdf-words')
         expect(words.locator('.post-word')).to_have_count(3)
         expect(words.locator('button:visible')).to_have_count(0)
+        guest_popup = guest.locator('#dailyPostPopupBody')
+        expect(guest_popup.get_by_role('button', name='Shadowing', exact=True)).to_be_visible()
+        expect(guest_popup.get_by_role('button', name='공부하기', exact=True)).to_be_visible()
+        guest_popup.get_by_role('button', name='공부하기', exact=True).click()
+        expect(guest.locator('#dailyPostPopup')).not_to_be_visible()
+        expect(guest.locator('#loginPage')).to_be_visible()
         # The teacher corrects a passage and its questions in the same editor as a picture post.
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
