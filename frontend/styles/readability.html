@@ -4,24 +4,24 @@
 @media screen{
  body,main.wrap,dialog{font-size:var(--studio-ui-body);line-height:1.6}
  :is(main.wrap,dialog) :is(.tiny,.sub,small,.muted,.board-meta,.message,.notice,.success,[role=alert]):not(:is(
-  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(.tiny,.sub,.muted,.board-meta):not(:is(
-  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-page-sheet *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
+  .rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.reader-paper *,.reader-pdf-overlay *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-control-dock *,.reader-toolbar *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *)){
   color:var(--studio-ui-muted)
  }
  /* Native form text stays readable and can wrap with its parent. Compact
     playback and annotation tools own their explicit control geometry. */
- :is(main.wrap,dialog) :is(label,legend):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *,.reader-paper-tools *,.reader-settings-panel *,.reader-tool-group *)){
+ :is(main.wrap,dialog) :is(label,legend):not(:is(.rich-editor *,.rich-render *,.diary-rich-editor *,.studio-readable-source *,.receipt-preview-body *,.study-certificate *,.calendar *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.rich-toolbar *,.diary-rich-toolbar *,.reader-paper-tools *,.reader-settings-panel *)){
   font-size:var(--studio-ui-caption);line-height:1.5;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(input:not([type]),input[type=text],input[type=email],input[type=tel],input[type=password],input[type=search],input[type=number],input[type=date],input[type=month],input[type=time],select,textarea):not(:is(
-  .rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.reader-tool-group *,.receipt-preview-body *,.study-certificate *,.calendar *,.rich-editor *,.rich-render *,.diary-rich-editor *,.reader-pdf-overlay *)){
+  .rich-toolbar *,.diary-rich-toolbar *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.receipt-preview-body *,.study-certificate *,.calendar *,.rich-editor *,.rich-render *,.diary-rich-editor *,.reader-pdf-overlay *)){
   font-size:var(--studio-ui-control-font);line-height:1.45;max-width:100%;box-sizing:border-box
  }
  :is(main.wrap,dialog) :is(button.primary,button.secondary,button.danger,button.compact-action):not(:is(
-  [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.reader-tool-group *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
+  [data-study-icon],[data-header-icon-only],[aria-label],.studio-adaptive-trigger,.calendar *,.receipt-preview-body *,.study-certificate *,.pass-block *,.reader-toolbar *,.reader-control-dock *,.reader-shadow-dock *,.reader-settings-panel *,.reader-paper-tools *,.rich-toolbar *,.diary-rich-toolbar *,.rich-editor *,.rich-render *,.diary-rich-editor *)){
   font-size:var(--studio-ui-control-font);line-height:1.35;white-space:normal;overflow-wrap:anywhere
  }
  :is(main.wrap,dialog) :is(.card,.fields,.list-filters,.board-actions,.admin-row,.teacher-list-row,.daily-filters,.booking-history-filters){min-width:0}
