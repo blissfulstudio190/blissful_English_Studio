@@ -10473,8 +10473,14 @@ class BrowserDiary(unittest.TestCase):
             card.locator('.garden-post-water').click()
             popup=page.locator('.garden-water-popup')
             field=popup.get_by_label('응원 쓰기')
-            expect(popup.get_by_role('button',name='Mina의 정원에 물주기',exact=True)).to_be_enabled()
+            expect(popup.get_by_role('button',name='물과 응원 주기',exact=True)).to_be_enabled()
             expect(popup.get_by_text('직접 응원 쓰기',exact=True)).to_have_count(0)
+            expect(popup.get_by_text('응원도 함께 전할 수 있어요.',exact=True)).to_have_count(0)
+            expect(popup.locator('.garden-water-ko')).to_have_count(0)
+            expect(popup).to_have_attribute('aria-describedby','gardenWaterEnglish')
+            expect(popup.locator('.garden-water-en')).to_have_text('A little kindness goes a long way.')
+            first_examples=popup.locator('.garden-encourage-choices button span').all_text_contents()+[field.get_attribute('placeholder')]
+            self.assertEqual(len(set(first_examples)),4)
             field.fill('Not sent')
             popup.get_by_role('button',name='닫기',exact=True).click()
             expect(popup).to_have_count(0)
@@ -10482,8 +10488,11 @@ class BrowserDiary(unittest.TestCase):
                 self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_water WHERE owner='writer' AND visitor='reader'").fetchone()[0],0)
             card.locator('.garden-post-water').click()
             expect(popup.locator('.garden-encourage-choices button')).to_have_count(3)
-            popup.locator('.garden-encourage-choices button').first.click()
-            expect(field).to_have_value('Have a good day!')
+            expect(popup.locator('.garden-water-en')).to_have_text('A little kindness goes a long way.')
+            next_examples=popup.locator('.garden-encourage-choices button span').all_text_contents()+[field.get_attribute('placeholder')]
+            self.assertEqual(len(set(next_examples)),4)
+            self.assertFalse(set(first_examples)&set(next_examples))
+            expect(field).to_have_value('')
             field.fill('Keep growing! 오늘도 응원해요.')
             for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
                 page.set_viewport_size(dict(width=width,height=height))
@@ -10521,6 +10530,35 @@ class BrowserDiary(unittest.TestCase):
                 owner.set_viewport_size(dict(width=width,height=height))
                 self.assertTrue(own.evaluate('e=>e.scrollWidth<=e.clientWidth+1'),width)
                 if width==390:shot(owner,'received-encouragements')
+            # Both the owner and the neighbour can water again when Seoul's calendar day changes,
+            # even if they leave their existing garden screens open overnight.
+            own.locator('.garden-post-water').click()
+            owner.locator('.garden-water-popup').get_by_role('button',name='닫기').click()
+            expect(own.locator('.garden-post-water')).to_be_disabled()
+            import studio_request_context as context
+            from datetime import timedelta
+            tomorrow=context.now()+timedelta(days=1)
+            with patch.object(context,'now',lambda:tomorrow):
+                for browser in (page,owner):
+                    browser.clock.set_system_time(tomorrow)
+                    browser.evaluate("window.dispatchEvent(new Event('pageshow'))")
+                expect(card.locator('.garden-post-water')).to_be_enabled()
+                expect(own.locator('.garden-post-water')).to_be_enabled()
+                card.locator('.garden-post-water').click()
+                quick=popup.locator('.garden-encourage-choices button').first
+                quick_text=quick.locator('span').inner_text()
+                quick.click()
+                expect(popup).to_contain_text('물과 응원을 보냈어요.')
+                popup.get_by_role('button',name='닫기',exact=True).click()
+                expect(card.locator('.garden-post-water')).to_be_disabled()
+                own.locator('.garden-post-water').click()
+                owner.locator('.garden-water-popup').get_by_role('button',name='닫기').click()
+                expect(own.locator('.garden-post-water')).to_be_disabled()
+                with studio.db() as c:
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_water WHERE owner='writer' AND visitor='reader'").fetchone()[0],2)
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_water WHERE owner='writer' AND visitor='writer'").fetchone()[0],2)
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_water_encouragements WHERE author='reader' AND garden='writer'").fetchone()[0],2)
+                    self.assertEqual(c.execute("SELECT COUNT(*) FROM garden_comments WHERE author='reader' AND garden='writer' AND text=?",(quick_text,)).fetchone()[0],1)
             self.assertEqual(page.errors,[])
 
     def test_week_review_opens_on_sunday_and_shares_only_numbers(self):

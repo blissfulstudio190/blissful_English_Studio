@@ -82,7 +82,7 @@
  function open(name){
   if(nav.dataset.for!=='student')return show(name);
   if(name==='booking')document.getElementById('bookNav').click();
-  else window.view(name==='learning'?'myLessons':'account');
+  else window.view(name==='learning'?'myLessons':'dailyBeatitudes');
  }
  nav.addEventListener('click',event=>{
   const tab=event.target.closest('[data-home-open]');
