@@ -10,7 +10,7 @@ import studio_garden_reports as garden_reports
 import studio_garden_routes as garden_routes
 import studio_lesson_reviews as lesson_reviews
 import studio_notice_visibility as notice_visibility
-import studio_pass_orders as pass_orders
+import studio_member_names as member_names
 import studio_request_context as context
 import studio_review_rewards as review_rewards
 import studio_settings as settings
@@ -176,7 +176,7 @@ def web_notice_visible(row, teacher, prefs):
 def site_notice_rows(c, teacher, owner, limit=100):
     rows=[]
     reads={r[0] for r in c.execute('SELECT event_key FROM site_notification_reads WHERE owner=?',(owner,))}
-    names = pass_orders.admin_student_display_names(c) if teacher else {}
+    names = member_names.admin_student_display_names(c) if teacher else {}
     append_questions(c, rows, teacher, owner, names)
     if not teacher:
         append_member_reminders(c, rows, owner, reads)

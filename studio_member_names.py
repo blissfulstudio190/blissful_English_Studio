@@ -1,5 +1,8 @@
 from studio_support import contact_support
+from collections import Counter
+import re
 import sqlite3
+import unicodedata
 
 from flask import jsonify
 
@@ -11,6 +14,21 @@ from studio_request_context import body, error, review_request
 from studio_security import (
     english_display_name, validate_english_name, validate_middle_initial, validate_username,
 )
+
+
+def admin_student_display_names(c):
+    """Names for teacher screens; a birth date separates members who share one."""
+    def normalized(name): return ' '.join(unicodedata.normalize('NFKC', name or '').split()).lower()
+    rows = list(c.execute('SELECT id,name,birth_date FROM students'))
+    counts = Counter(normalized(r['name']) for r in rows)
+    result = {}
+    for r in rows:
+        label = r['name'] or 'Member'
+        if counts[normalized(r['name'])] > 1:
+            born = r['birth_date'] or ''
+            label += ' (' + (born if re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', born) else 'DOB not provided') + ')'
+        result[r['id']] = label
+    return result
 
 
 def choose_student_middle_initial(c,first,last,value,owner=None,previous=None):
