@@ -997,12 +997,26 @@ class LaunchReadiness(unittest.TestCase):
             self.assertEqual((call(a,'count').json['count'],call(b,'count').json['count']),(0,1))
             call(self.studio.app.test_client(),'count',status=403)
             self.assertEqual(call(b,'chat',code=own['code']).json['items'][0]['text'],'Still friends')
-            # A visitor without an account sees an open garden but never whose it is.
+            # Public gardens disclose a chosen nickname only, not an English or registered name.
             call(b,'scope',audience='public')
             guest=self.studio.app.test_client()
             self.assertIsNone(call(guest,'visit',code=other['code']).json['name'])
             self.assertEqual([i['name'] for i in call(guest,'feed',seed=1).json['items'] if i['code']==other['code']],[None])
             self.assertEqual(call(a,'visit',code=other['code']).json['name'],'Maybelle B')
+            with patch('studio_request_context.throttled', return_value=False):
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='Book Worm')).status_code,200)
+                public_visit=call(guest,'visit',code=other['code']).json
+                self.assertEqual(public_visit['name'],'book_worm')
+                self.assertFalse(public_visit['can_water'])
+                self.assertNotIn('journal',public_visit)
+                self.assertNotIn('comments',public_visit)
+                self.assertEqual([i['name'] for i in call(guest,'feed',seed=1).json['items'] if i['code']==other['code']],['book_worm'])
+                call(b,'scope',audience='members')
+                call(guest,'visit',status=403,code=other['code'])
+                self.assertNotIn(other['code'],[i['code'] for i in call(guest,'feed',seed=1).json['items']])
+                call(b,'scope',audience='public')
+                self.assertEqual(self.post(b,'/api/student/nickname',dict(nickname='')).status_code,200)
+                self.assertIsNone(call(guest,'visit',code=other['code']).json['name'])
             call(b,'block',code=own['code'])
             self.assertEqual(results('Maybelle B'),[])
             self.assertEqual(call(b,'search',query='Zelda').json['people'],[])

@@ -10449,6 +10449,8 @@ class BrowserDiary(unittest.TestCase):
                 for key,look in (('grower0',dict(sky='sunset-5')),('grower1',dict(sky='rainbow-1')),('grower2',dict(sky='day-4')),('grower6',dict(sky='dawn-2'))):
                     c.execute('INSERT INTO garden_looks VALUES(?,?)',(key,json.dumps(look)))
                 c.execute("UPDATE friend_profiles SET audience='members' WHERE owner='grower15'")
+                # Existing chosen nicknames may retain their spelling. Quinn is members-only.
+                c.executemany("UPDATE students SET nickname=?,nickname_key=? WHERE id=?", [('Rose','rose','grower0'),('Quinn','quinn','grower15')])
                 from studio_diary_schema import ensure_diary_schema;ensure_diary_schema(c)
                 day=studio.now().date().isoformat();writer='grower'+str(names.index('Minty'))
                 for when,text,shared in ((day,'I watered my plants and read a poem by the window this morning. It made me smile all day.','public'),('2026-01-01','An older day.','public'),('2026-01-02','Only mine.',None)):
@@ -10503,13 +10505,18 @@ class BrowserDiary(unittest.TestCase):
                     page.mouse.wheel(0,3000);page.wait_for_timeout(150)
                 expect(page.locator('#neighborsBoard .garden-post')).to_have_count(count)
                 expect(page.locator('#neighborsBoard .garden-feed-more')).to_be_hidden()
-                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named else 0)
-            # A visitor explicitly chooses browse to see public gardens, without names or journal text.
+                self.assertEqual(len(set(page.locator('#neighborsBoard .garden-post-name').all_inner_texts())),count if named is True else named)
+            # A visitor sees chosen nicknames on public gardens but no fallback names or journal text.
             guest=visit()
             expect(guest.locator('#neighborsPage')).to_be_visible()
             if preview:guest.wait_for_timeout(800);guest.screenshot(path=preview+'/guest-1366.png')
-            everything(guest,15,named=False)
-            for name in ('Mina',*names):
+            everything(guest,15,named=1)
+            expect(guest.locator('.garden-post-name')).to_have_text('Rose')
+            for width,height in [(320,740),(390,844),(844,390),(1366,900)]:
+                guest.set_viewport_size(dict(width=width,height=height))
+                self.assertTrue(guest.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1'))
+                self.assertTrue(guest.locator('.garden-post-name').evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            for name in ('Mina',*names[1:]):
                 expect(guest.locator('#neighborsBoard')).not_to_contain_text(name)
             expect(guest.locator('.garden-post button')).to_have_count(0)
             expect(guest.locator('.garden-feed')).not_to_contain_text('받은 물')
@@ -10886,8 +10893,9 @@ class BrowserDiary(unittest.TestCase):
             me.locator('#neighborsPage').get_by_role('button',name='둘러보기',exact=True).click()
             expect(me.locator('.garden-post').first).to_be_visible()
             again=visit()
-            # Fifteen again: Mina's garden joined as Tina's closed, and neither name reaches a visitor.
-            everything(again,15,named=False)
+            # Fifteen again: Mina's garden joined as Tina's closed; only Rose has a public nickname.
+            everything(again,15,named=1)
+            expect(again.locator('.garden-post-name')).to_have_text('Rose')
             # The teacher browses the same public feed with public social display names, without member actions.
             teacher=visit(teacher=True)
             expect(teacher.locator('.garden-feed-own')).to_be_empty()
