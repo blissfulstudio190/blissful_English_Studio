@@ -19,7 +19,7 @@ window.StudioBottomMenu=(()=>{
   treedays:()=>config.gardenBrowsing?window.studioFriends.explore():openLearningOverview(),
   profile:()=>view('profile')
  };
- const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',teacherReaderPage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
+ const owner={account:'toofish',dailyBeatitudes:'toofish',myLessons:'learning',studentMaterialsPage:'learning',studentNotePage:'learning',studentHomeworkPage:'learning',teacherReaderPage:'learning',shadowPracticePage:'learning',studentJournalPage:'favbread',sevenBeatitudes:'favbread',favbreadPage:'favbread',neighborsPage:'treedays',profile:'profile'};
  let bar=null,brand=null;
  const active=()=>phone.matches&&document.body.classList.contains('mobile-member')&&!document.body.classList.contains('mock-exam-page');
  function paint(page){

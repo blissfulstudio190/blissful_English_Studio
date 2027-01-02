@@ -26,6 +26,7 @@ from studio_request_context import error, teacher_required
 from studio_lesson_prep import register_routes as register_lesson_prep_routes
 from studio_learning_encouragement import encouragements, register_routes as register_encouragement_routes
 from studio_review_periods import default_period, period_starts
+from studio_shadow_practice import practice_items, practice_review_cohorts
 from studio_vocab_review import vocab_review_cohorts
 
 
@@ -65,7 +66,8 @@ def register_routes(app):
             recent_material=recent_material_meta(c,owner)
             mistakes=studio_read(c,'mistake',owner)
             mistake_progress=mistake_review.mistake_progress(mistakes,day)
-            review_cohorts=dict(mistake=mistake_review.mistake_review_cohorts(mistakes,current.date()),vocab=vocab_review_cohorts(c,owner,current.date()))
+            review_cohorts=dict(mistake=mistake_review.mistake_review_cohorts(mistakes,current.date()),vocab=vocab_review_cohorts(c,owner,current.date()),
+                practice=practice_review_cohorts(practice_items(c,owner),current.date()))
             vocab=c.execute("SELECT COUNT(*) FROM studio_items WHERE owner=? AND kind='vocab'",(owner,)).fetchone()[0]
             latest=c.execute("SELECT name,position_page FROM reader_library WHERE owner=? AND (expires IS NULL OR expires>?) ORDER BY accessed DESC LIMIT 1",(owner,current.timestamp())).fetchone()
             periods=progress_periods(c,owner,current)

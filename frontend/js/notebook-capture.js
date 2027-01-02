@@ -128,6 +128,7 @@ function hideNotebookSelectionTools(tools){
   floatingNotebookTools=notebookAnchor=null;
   cancelAnimationFrame(notebookFrame);notebookFrame=0;
  }
+ window.studioPractice?.close(tools);
  if(tools.hidePopover&&tools.matches(':popover-open'))tools.hidePopover();
  tools.hidden=true;
  tools.classList.remove('notebook-floating');
@@ -161,8 +162,11 @@ function placeNotebookSelectionTools(){
  tools.style.left=Math.max(left,Math.min(x,right-rect.width))/zoom+'px';
  tools.style.top=Math.max(top,Math.min(y,bottom-rect.height))/zoom+'px';
 }
-function showNotebookSelectionTools(tools,anchor){
+function showNotebookSelectionTools(tools,anchor,text=''){
  if(!tools?.isConnected||!anchor)return;
+ const practice=tools.querySelector(':scope > [data-notebook-action=practice]');
+ if(practice)practice.hidden=!window.studioPractice.fits(text);
+ if(!tools.querySelector(':scope > button:not([hidden])'))return hideNotebookSelectionTools(tools);
  if(floatingNotebookTools!==tools)hideNotebookSelectionTools(floatingNotebookTools);
  floatingNotebookTools=tools;notebookAnchor=anchor;
  tools.classList.add('notebook-floating');tools.hidden=false;
@@ -196,20 +200,22 @@ document.addEventListener('close',event=>{
 const notebookSources=new WeakMap();
 function updateNotebookSelection(){
  const field=document.activeElement,selection=window.getSelection();
- if(field?.closest('.notebook-selection-tools')||window.studioStudentPreview)return;
- let tools,anchor;
+ // An open choice has its own copy of the text. Only a press outside or Escape closes it.
+ if(field?.closest('.notebook-selection-tools')||window.studioStudentPreview||floatingNotebookTools?.classList.contains('practice-choosing'))return;
+ let tools,anchor,text='';
  if(field?.matches('textarea,input')&&notebookSources.has(field)){
-  if(field.value.slice(field.selectionStart,field.selectionEnd).trim()){
+  text=field.value.slice(field.selectionStart,field.selectionEnd).trim();
+  if(text){
    tools=notebookSources.get(field);anchor=field;
   }
  }else if(selection?.rangeCount&&!selection.isCollapsed){
-  anchor=selection.getRangeAt(0);
+  anchor=selection.getRangeAt(0);text=selection.toString().trim();
   for(let node=anchor.commonAncestorContainer;node;node=node.parentNode){
    tools=notebookSources.get(node);
    if(tools)break;
   }
  }
- if(tools?.isConnected&&(anchor===field||selection.toString().trim()))showNotebookSelectionTools(tools,anchor);
+ if(tools?.isConnected&&text)showNotebookSelectionTools(tools,anchor,text);
  else if(floatingNotebookTools?.dataset.passageSelection)hideNotebookSelectionTools(floatingNotebookTools);
 }
 document.addEventListener('selectionchange',updateNotebookSelection);
@@ -227,16 +233,16 @@ function scrapBookmark(save=null,saved=false){
  }));
  return renderPostScrap(control,saved,!save);
 }
-function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabularyOnly=false}={}){
+function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabularyOnly=false,title=''}={}){
  const owner=qaIdentity(),tools=make('div','notebook-selection-tools'),status=make('span','tiny');
  tools.hidden=true;status.setAttribute('role','status');tools.dataset.passageSelection='true';
  tools.setAttribute('role','group');tools.setAttribute('aria-label','선택한 문구');
  for(const root of roots)notebookSources.set(root,tools);
- function bind(control,save,limit,fallback=''){
+ function bind(control,save,limit,{fallback='',allowed=canUseVocabulary,keepOpen=false}={}){
   const selected=bindStudySelection(control,()=>roots);
   control.addEventListener('pointerdown',event=>{if(event.pointerType==='mouse')event.preventDefault()});
   control.addEventListener('click',()=>{
-   if(!tools.isConnected||owner!==qaIdentity()||!canUseVocabulary())return;
+   if(!tools.isConnected||owner!==qaIdentity()||!allowed())return;
    const text=selected()||fallback;
    if(!text||text.length>limit){
     const message='본문에서 '+limit+'자 이하의 문구를 선택해 주세요.';
@@ -245,19 +251,23 @@ function notebookSelectionTools(roots,origin,{bookmarkHost,wholePost='',vocabula
    }
    setStudioNotice(status);
    const anchor=floatingNotebookTools===tools?notebookAnchor:null;
-   hideNotebookSelectionTools(tools);
+   if(!keepOpen)hideNotebookSelectionTools(tools);
    save(text,null,typeof origin==='function'?origin():origin,{anchor});
   });
   return control;
  }
- const add=(kind,save,limit)=>tools.append(notebookCaption(bind(notebookDialogButton(kind),save,limit),kind));
- // The same order and names as the Reader's selection toolbar.
- add('vocab',openVocabularySaveDialog,200);
- add('mistake',openMistakeSaveDialog,12000);
- add('dictionary',(text,_,source,{anchor})=>openStudioDictionary(text,{anchor,origin:source}),200);
- if(!vocabularyOnly)add('scrap',openScrapSaveDialog,4000);
+ const add=(kind,save,limit,options)=>tools.append(notebookCaption(bind(notebookDialogButton(kind),save,limit,options),kind));
+ // The same order and names as the Reader's selection toolbar. A teacher keeps only practice here.
+ if(canUseVocabulary()){
+  add('vocab',openVocabularySaveDialog,200);
+  add('mistake',openMistakeSaveDialog,12000);
+  add('dictionary',(text,_,source,{anchor})=>openStudioDictionary(text,{anchor,origin:source}),200);
+  if(!vocabularyOnly)add('scrap',openScrapSaveDialog,4000);
+ }
+ const {permitted,choose}=window.studioPractice;
+ if(permitted())add('practice',(text,_,source)=>choose(tools,{text,title:typeof title==='function'?title():title,origin:source},()=>hideNotebookSelectionTools(tools)),6000,{allowed:permitted,keepOpen:true});
  if(bookmarkHost){
-  const bookmark=bind(scrapBookmark(),openScrapSaveDialog,4000,wholePost);
+  const bookmark=bind(scrapBookmark(),openScrapSaveDialog,4000,{fallback:wholePost});
   const menu=bookmarkHost.querySelector(':scope > .diary-feed-actions');
   bookmarkHost.insertBefore(bookmark,menu);
  }

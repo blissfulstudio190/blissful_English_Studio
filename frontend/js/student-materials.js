@@ -80,7 +80,7 @@ function mountMaterialPractice(r,title,content,part){
  if(!canUseVocabulary()){content.after(controls);return}
  const origin=notebookOrigin('material',r.id),bar=controls.querySelector('.source-study-actions');
  const host=make('div');
- const selection=notebookSelectionTools([content],origin,{bookmarkHost:host,wholePost:text});
+ const selection=notebookSelectionTools([content],origin,{bookmarkHost:host,wholePost:text,title:r.title});
  const scrap=host.firstElementChild;
  scrap.append(make('span','','스크랩'));
  bar.prepend(scrap);

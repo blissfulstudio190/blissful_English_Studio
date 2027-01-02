@@ -48,7 +48,7 @@ function homeworkNotePane(n){
    const body=make('div','extra-text');
    renderLessonBody(body,n);
    if(n.title&&n.title!==body.firstChild.textContent)body.firstChild.after(make('div','lesson-topic',n.title));
-   pane.append(body,notebookSelectionTools([...body.querySelectorAll('[data-lesson-speech]')],notebookOrigin('lesson_note',n.id)));
+   pane.append(body,notebookSelectionTools([...body.querySelectorAll('[data-lesson-speech]')],notebookOrigin('lesson_note',n.id),{title:n.title}));
   }
   pane.hidden=!pane.hidden;pane.parentElement.classList.toggle('homework-note-open',!pane.hidden);paint();
   // Beside the answer it is already in view.

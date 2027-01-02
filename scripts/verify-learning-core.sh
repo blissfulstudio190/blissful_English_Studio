@@ -3,6 +3,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 python -m unittest discover -s tests -p test_learning_core.py -v
+python -m unittest discover -s tests -p test_shadow_practice.py -v
 python -m unittest discover -s tests -p test_content_writing.py -v
 python -m unittest discover -s tests -p test_content_questions.py -v
 python -m unittest discover -s tests -p test_garden_encouragements.py -v

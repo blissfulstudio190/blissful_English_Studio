@@ -126,6 +126,11 @@ const notebookShapes=Object.freeze({
   `<rect x="5.1" y="3.5" width="17.35" height="13.5" rx="2.3" fill="var(--notebook-tint)"/>
    <rect x="1.55" y="7.15" width="17.35" height="13.5" rx="2.3" fill="white"/>
    <path d="M4.3 10.15h3.1m-.9.08 2.3 7.2 2.05-6.5m-1.25-.78h2.8m-1.64.06 2.32 7.22 2.2-7.18m-1.1-.1h2.37" fill="none" stroke-width="1.12"/>`,
+ practice:
+  `<rect x="2.6" y="2.8" width="14" height="18.4" rx="2.3" fill="var(--notebook-tint)"/>
+   <path d="M6 7.6h7.2M6 11.2h3.6M6 14.8h2.4" fill="none"/>
+   <rect x="13.4" y="8.6" width="5.2" height="8" rx="2.6" fill="white"/>
+   <path d="M11.4 13.8a4.6 4.6 0 0 0 9.2 0M16 18.4v3m-2.2 0h4.4" fill="none"/>`,
  mistake:
   `<rect x="4.1" y="2.1" width="16.5" height="19.8" rx="2.4" fill="white"/>
 <path d="M6.1 2.8h1.5v18.4H6.1q-1.3 0-1.3-1.6V4.5q0-1.7 1.3-1.7Z" fill="var(--notebook-tint)" stroke="none"/>
@@ -169,15 +174,15 @@ function notebookAction(control,kind,label,dialog=false){
  return control;
 }
 // Short visible names for the selection toolbars. The full name stays the accessible one.
-const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',journal:'일기',shadowing:'쉐도잉'});
+const notebookCaptions=Object.freeze({vocab:'단어장',mistake:'오답',dictionary:'사전',scrap:'스크랩',journal:'일기',shadowing:'쉐도잉',practice:'연습장'});
 function notebookCaption(control,kind){
  const caption=make('span','notebook-caption',notebookCaptions[kind]);
  caption.setAttribute('aria-hidden','true');control.append(caption);
  return control;
 }
 function notebookDialogButton(kind,onClick){
- const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가'}[kind];
- return notebookAction(button('','secondary',onClick),kind,label,kind!=='dictionary');
+ const label={vocab:'단어장에 추가',mistake:'오답노트에 추가',dictionary:'사전',scrap:'스크랩에 추가',practice:'쉐도잉 연습장에 추가'}[kind];
+ return notebookAction(button('','secondary',onClick),kind,label,!['dictionary','practice'].includes(kind));
 }
 
 // A form that opens where it was asked for, instead of over the page. It stays a
