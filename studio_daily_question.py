@@ -13,6 +13,7 @@ import studio_request_context as context
 from studio_friend_directory import member_names
 from studio_garden_reports import save_report
 from studio_http import private_json
+from studio_garden_water_history import record_water
 
 STUDIO = '__studio__'
 POOL = json.loads((Path(__file__).resolve().parent / 'frontend/shared/daily-questions.json').read_text(encoding='utf-8'))
@@ -134,7 +135,7 @@ def answer(c, me, teacher, data, today):
                       (uuid.uuid4().hex, today, owner, choice, text.strip(), 'members' if teacher or audience != 'teacher' else 'teacher',
                        int(audience == 'hidden' and not teacher), time.time())).rowcount
     if added and not teacher:
-        c.execute('INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (me, today, QUESTION_WATER))
+        record_water(c, me, today, QUESTION_WATER)
     return None
 
 
