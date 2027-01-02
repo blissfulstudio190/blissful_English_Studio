@@ -88,3 +88,16 @@
 
 }
 </style>
+
+<style id="reader-explicit-selection-menu">
+@media screen{
+ #teacherReaderPage .reader-adaptive-tools .reader-mobile-tools[open]>.reader-mobile-tool-fields:has(#readerSelectionActions:not([hidden])){width:min(100%,320px)}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero{position:relative;z-index:5}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-mobile-tools{flex:0 0 44px;width:44px;max-height:none;overflow:visible}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-mobile-tools>summary{width:44px;min-width:44px;height:44px;min-height:44px;box-sizing:border-box;margin:0}
+ #teacherReaderPage.reader-mobile-collapsed .reader-hero>.reader-mobile-tools[open]>.reader-mobile-tool-fields{
+  position:absolute;z-index:10;left:var(--study-panel-left,0px);top:var(--study-panel-top,calc(100% + 3px));width:min(100%,320px);
+  display:flex;flex-wrap:wrap;align-items:center;max-height:min(45dvh,340px);overflow:auto;overscroll-behavior:contain
+ }
+}
+</style>
