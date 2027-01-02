@@ -9148,13 +9148,21 @@ class BrowserDiary(unittest.TestCase):
             arrows=page.locator('#learningTaskDisclosure>summary').evaluate('''e=>[e,...e.querySelectorAll('*')].flatMap(x=>['::before','::after'].map(p=>getComputedStyle(x,p)))
                 .filter(c=>c.content!=='none'&&c.display!=='none'&&c.transform!=='none').length+e.querySelectorAll('.learning-task-chevron').length''')
             self.assertLessEqual(arrows,1)
-            # Card titles have plain icons without color or highlight, and icons and words stay in line.
+            # The new semantic title tiles retain the original alignment and leave the words unhighlighted.
             titles=page.locator('#studentProgress .card-title-icon')
             expect(titles).to_have_text(['다음 수업','오늘의 10분','My Progress','To-do List','Review Path'])
             looks=titles.evaluate_all('''es=>es.map(e=>{const r=document.createRange();r.selectNodeContents(e);
-                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,getComputedStyle(e,'::after').backgroundColor]})''')
+                const tile=getComputedStyle(e,'::after'),glyph=getComputedStyle(e,'::before');
+                return [e.getBoundingClientRect().left,r.getBoundingClientRect().left,getComputedStyle(e).backgroundColor,
+                    tile.backgroundColor,glyph.backgroundColor,tile.width,tile.height,tile.borderRadius,glyph.width,glyph.height]})''')
             for part in (0,1):self.assertLessEqual(max(x[part] for x in looks)-min(x[part] for x in looks),1,looks)
-            self.assertEqual({(x[2],x[3]) for x in looks},{('rgba(0, 0, 0, 0)','rgba(0, 0, 0, 0)')})
+            self.assertTrue(all(x[2]=='rgba(0, 0, 0, 0)' and x[5:]==['26px','26px','7px','26px','26px'] for x in looks),looks)
+            self.assertEqual([x[3:5] for x in looks],[
+                ['rgb(234, 243, 253)','rgb(71, 109, 151)'],
+                ['rgb(253, 241, 229)','rgb(143, 97, 64)'],
+                ['rgb(238, 242, 254)','rgb(82, 106, 156)'],
+                ['rgb(239, 246, 228)','rgb(88, 117, 74)'],
+                ['rgb(238, 242, 254)','rgb(82, 106, 156)']])
             # The watering message leads here.
             page.set_viewport_size(dict(width=390,height=844))
             page.locator('#learningGarden').get_by_role('button',name='물주기',exact=True).click()

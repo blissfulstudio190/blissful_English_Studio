@@ -396,7 +396,7 @@ html[data-loading] dialog::backdrop{opacity:0}
  :is(#speakingSimulationTab,[data-shortcut=speaking],[data-action-icon=clock]){--menu-tint:var(--studio-tint-peach);--menu-tint-ink:var(--studio-tint-peach-ink)}
  :is([data-action-icon=urgent]){--menu-tint:var(--studio-tint-rose);--menu-tint-ink:var(--studio-tint-rose-ink)}
 
- :is(.header-menu-icon:not(img),#studioBottomMenu>button>svg,#myLessonTabs button>svg,#lessonWorkspaceTabs button>svg,#profile button[data-profile-pane]>svg,[data-workspace-action]>[data-icon],svg.booking-page-title-icon,svg.reader-page-title-icon,svg.profile-page-title-icon,svg.pass-page-title-icon,svg.learning-page-title-icon,svg.availability-title-icon,svg.community-title-icon){
+ :is(.header-menu-icon:not(img,:where(#studioHeaderMenuToggle *)),#studioBottomMenu>button>svg,#myLessonTabs button>svg,#lessonWorkspaceTabs button>svg,#profile button[data-profile-pane]>svg,[data-workspace-action]>[data-icon],svg.booking-page-title-icon,svg.reader-page-title-icon,svg.profile-page-title-icon,svg.pass-page-title-icon,svg.learning-page-title-icon,svg.availability-title-icon,svg.community-title-icon){
   box-sizing:border-box;background:var(--menu-tint,var(--studio-tint-gray));color:var(--menu-tint-ink,var(--studio-tint-gray-ink));border-radius:7px;padding:3px
  }
  #studioHeaderNav .studio-adaptive-menu button>svg.header-menu-icon{width:26px;height:26px;flex:0 0 26px}
@@ -407,7 +407,7 @@ html[data-loading] dialog::backdrop{opacity:0}
  :is(h1,h2,.card-title-icon)[data-action-icon]:not(#adminAllNotesPage.note-writing-active h2){
   display:flex;align-items:center;position:relative;isolation:isolate;
   &::before{width:26px;height:26px;margin:0 6px 0 0;background:var(--menu-tint-ink,var(--studio-tint-gray-ink));mask-size:18px;-webkit-mask-size:18px}
-  &::after{content:"";position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:7px;background:var(--menu-tint,var(--studio-tint-gray));z-index:-1}
+  &::after{content:"";position:absolute;inset-inline-start:0;top:calc(50% - 13px);width:26px;height:26px;border-radius:7px;background:var(--menu-tint,var(--studio-tint-gray));z-index:-1}
  }
  :is(#studioHeaderNav,[data-workspace-action])>[data-icon]{--menu-tint:inherit;--menu-tint-ink:inherit}
 
