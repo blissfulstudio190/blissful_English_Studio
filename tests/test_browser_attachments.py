@@ -1697,6 +1697,27 @@ class AttachmentBrowser(unittest.TestCase):
                 expect(checkpoint.get_by_text('원문 근거:',exact=False)).to_be_visible()
                 checkpoint.get_by_label('Discussion 영어 답변').fill('I like quiet mornings because I can read.')
                 self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'),1)
+                # Provider-free browser contract: the consent and UI are real; the response is synthetic.
+                calls=[]
+                def mock_content_feedback(route):
+                    calls.append(route.request.post_data_json)
+                    route.fulfill(json=dict(corrected='I read a book in the morning.',
+                        feedback='문법을 확인했어요.',content_feedback='원문에 맞는 답변이에요.'))
+                page.route('**/api/learning/content-writing',mock_content_feedback)
+                correct=checkpoint.locator('.scrap-lesson-reflect').first.get_by_role('button',name='AI 교정')
+                correct.click()
+                consent=page.get_by_role('dialog',name='OpenAI · 콘텐츠 답변 교정')
+                expect(consent).to_be_visible()
+                consent.get_by_role('button',name='취소').click()
+                self.assertEqual(calls,[])
+                correct.click()
+                consent.get_by_role('button',name='동의하고 교정하기').click()
+                expect(checkpoint.get_by_text('원문에 맞는 답변이에요.')).to_be_visible()
+                expect(answer).to_have_value('I read a book in the morning.')
+                self.assertEqual(len(calls),1)
+                self.assertEqual(calls[0]['kind'],'comprehension')
+                self.assertTrue(calls[0]['consent'])
+                page.unroute('**/api/learning/content-writing',mock_content_feedback)
                 self.shot(page,f'content-questions-{width}')
                 lesson.get_by_role('button',name='어려움',exact=True).click()
                 forward=lesson.locator('.scrap-lesson-nav .primary')

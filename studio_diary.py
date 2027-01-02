@@ -580,3 +580,8 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     from studio_note_routes import register_notes
     register_notes(app, db, member_id, now, reply, teacher_allowed, schema,
                    reserve_correction, provider_request, request_correction, correction_failure)
+
+    # Content checkpoint writing uses the same provider and budget; no diary records.
+    from studio_content_writing import register_content_writing
+    register_content_writing(app, db, member_id, now, reply, schema,
+                             reserve_correction, provider_request, correction_failure)

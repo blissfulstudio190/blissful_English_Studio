@@ -36,14 +36,14 @@ class Element{
  addEventListener(){}
  focus(){}
  select(){}
- contains(){return false}
+ contains(node){return walk(this).includes(node)}
  querySelectorAll(tags){return walk(this).filter(n=>tags.split(',').includes(n.tag))}
- click(){if(!this.disabled)this.onclick?.()}
+ click(){if(!this.disabled)return this.onclick?.()}
 }
 const walk=el=>[el,...el.children.flatMap(walk)];
 const byClass=(el,c)=>walk(el).find(n=>n.className.split(' ').includes(c));
 const byText=(el,t)=>walk(el).find(n=>n.tag==='button'&&n.textContent===t);
-function harness(level){
+function harness(level,options={}){
  const body=new Element(),updates=[],make=(tag,cls='',txt='')=>new Element(tag,cls,txt);
  const button=(label,cls,fn)=>{const b=make('button',cls,label);b.onclick=fn;return b};
  const ctx={make,button,submitButton:(label,cls)=>button(label,cls),document:{createTextNode:t=>make('text','',t),activeElement:null},
@@ -51,7 +51,7 @@ function harness(level){
   studioLearningInteractive:()=>true,localStorage:{getItem:()=>level,setItem(){}},vocabItems:[],stopPractice(){},disposeInlineStudy(){},
   postSlideUrl:()=>'/fixture',passagePractice:()=>make('div','source-study-player','Shadowing'),
   updateNotebookItem:async(...args)=>updates.push(args),studioProblem(){throw Error('unexpected persistence error')},
-  local:true};
+  local:true,...options};
  const open=vm.runInNewContext(script+'\nopenScrapLesson',ctx);const row={id:'s',title:'Test',slides:[{...fixture,data:'fixture'}]};
  open(row);return {body,row,updates,next:()=>byClass(body,'scrap-lesson-nav').children[1].click(),back:()=>byClass(body,'scrap-lesson-nav').children[0].click()};
 }
@@ -103,4 +103,23 @@ test('written answers stay editable during navigation and evidence is gated by a
  assert.equal(discussion().value,'I think they should listen carefully.');
  assert.equal(evidence(),undefined);
  assert.equal(h.updates.length,0);
+});
+
+test('AI feedback is opt-in, keeps original and rejects stale responses',async()=>{
+ const requests=[],consents=[];let allow=false,resolve;
+ const h=harness('normal',{local:false,requestStudyNotice:async(kind)=>{consents.push(kind);return allow},
+  api:(path,data)=>{requests.push({path,data});return new Promise(r=>resolve=r)},
+  studioFeedbackList:t=>new Element('p','',t),setStudioNotice:(node,t='')=>{node.textContent=t}});
+ const field=()=>walk(h.body).find(n=>n.attrs['aria-label']==='내용 이해 영어 답변');
+ const correct=()=>byText(h.body,'AI 교정');
+ assert.ok(correct().disabled);field().value='There is nine judges.';field().oninput();
+ await correct().click();assert.equal(requests.length,0);assert.deepEqual(consents,['contentCorrection']);
+ allow=true;const first=correct().click();await new Promise(r=>setImmediate(r));assert.equal(requests.length,1);
+ assert.equal(requests[0].path,'learning/content-writing');assert.equal(requests[0].data.kind,'comprehension');
+ assert.match(requests[0].data.source,/Nine judges/);
+ field().value='Nine judges sit.';field().oninput();resolve({corrected:'There are nine judges.',feedback:'교정',content_feedback:'내용'});await first;
+ assert.ok(!h.body.textContent.includes('다듬은 글'));assert.equal(correct().disabled,false);
+ const second=correct().click();await new Promise(r=>setImmediate(r));resolve({corrected:'Nine judges sit.',feedback:'교정',content_feedback:'근거 확인'});await second;
+ assert.match(h.body.textContent,/다듬은 글/);assert.match(h.body.textContent,/근거 확인/);assert.equal(field().value,'Nine judges sit.');
+ assert.ok(correct().disabled);
 });
