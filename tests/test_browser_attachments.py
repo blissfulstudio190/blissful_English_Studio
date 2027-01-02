@@ -1987,8 +1987,10 @@ class AttachmentBrowser(unittest.TestCase):
             forward.click()
             expect(count).to_have_text('Review · 복습 3 / 3')
             self.assertLessEqual(page.locator('#learningToolsDialog').evaluate('d=>d.scrollWidth-d.clientWidth'), 1)
-            page.locator('#learningToolsClose').click()
-            page.wait_for_load_state('networkidle')
+            # Closing reloads the notebook only after every queued save, so that reload marks the place as kept.
+            # An idle page would not: 'networkidle' has already happened on this page and returns at once.
+            with page.expect_response(lambda r: r.ok and '/api/studio/workspace' in r.url):
+                page.locator('#learningToolsClose').click()
             page.evaluate("loadVocabulary().then(()=>openScrapLesson(scrapItems[0]))")
             expect(count).to_have_text('Review · 복습 3 / 3')
             self.assertEqual(self.errors, [])
