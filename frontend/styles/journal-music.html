@@ -31,7 +31,6 @@
   & .journal-apple-toggle:focus-visible{outline:3px solid #624886;outline-offset:2px}
  }
  #studentJournalPage{
-  & .journal-apple-toggle{max-width:100%}
   & .journal-apple-toggle>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
  }
  .journal-apple-attachment>.journal-apple-player[hidden]{display:none!important}
@@ -105,9 +104,7 @@
  /* The open player uses a full row below the controls instead of leaving a gap beside it. */
  #studentJournalPage{
   & .journal-practice-heading>.journal-music>.journal-apple-attachment{display:contents}
-  & .journal-practice-heading .journal-apple-toggle{
-  order:2;flex:0 1 auto;margin-inline-start:auto;max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))
- }
+  & .journal-practice-heading .journal-apple-toggle{order:2;flex:0 1 auto;margin-inline-start:auto;max-width:calc(100% - 96px)}
   & .journal-practice-heading .journal-apple-player{order:2;flex:1 0 100%;width:100%;aspect-ratio:auto;height:round(up,175px * var(--apple-scale),1px);margin:2px 0 6px}
   & .journal-practice-heading .journal-apple-mini{order:1;flex:none;width:44px;height:44px;margin:0 0 0 auto}
   & .journal-practice-heading:has(.journal-apple-mini) .journal-apple-toggle{margin-inline-start:0}
@@ -117,14 +114,14 @@
  /* With room, tools, song and formatting share one row, so a song adds no empty line.
     An open player or credit still takes the full row below them. */
  @media screen and (min-width:600px){
-  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading:has(>.journal-music>.journal-music-player)>.journal-media-tools{flex:0 1 auto}
+  main.wrap #studentJournalPage.diary-compact-dialog .journal-practice-heading:has(>.journal-music>.journal-music-player)>.journal-media-tools{flex:1 1 0}
   /* Tools, play, title and formatting keep this order in every open and closed state. */
   #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player)>:is(.journal-format,.journal-format[open])>summary,
   #studentJournalPage .journal-practice-heading:has(>.journal-music>.journal-music-player)>.journal-format{order:3}
   #studentJournalPage{
    & .journal-practice-heading:has(>.journal-music>.journal-music-player) .diary-rich-toolbar{order:5}
    & .journal-practice-heading>.journal-music>.journal-song-editor{order:2;flex:0 1 auto;max-width:min(40%,360px)}
-   & .journal-practice-heading .journal-apple-toggle{order:2;max-width:min(40%,360px)}
+   & .journal-practice-heading .journal-apple-toggle{max-width:min(36%,320px)}
    & .journal-practice-heading .journal-apple-player:not(.journal-apple-mini){order:4}
    & .journal-practice-heading .journal-music>:is(.journal-song-credit,p){order:4}
   }
@@ -136,12 +133,11 @@
   /* The 44px touch area reaches into the page margin, so the icon itself lines up. */
   #studentJournalPage{
    &:not(.writing-focus) .journal-practice-heading>.journal-music>.journal-song-editor>.journal-song{justify-content:flex-start;padding:0 0 0 12px}
-   &:not(.writing-focus) .journal-practice-heading .journal-apple-toggle{margin-inline:0 auto;padding-inline-start:2px;max-width:100%}
+   &:not(.writing-focus) .journal-practice-heading .journal-apple-toggle{margin-inline:0;padding-inline-start:2px}
    &:not(.writing-focus) .journal-practice-heading .journal-apple-mini{margin:0}
   }
   /* A long title shortens beside the play button instead of moving below it. */
   #studentJournalPage{
-   &:not(.writing-focus) .journal-practice-heading:has(.journal-apple-mini) .journal-apple-toggle{max-width:calc(100% - var(--studio-ui-control,44px) - var(--studio-control-gap,8px))}
    &:not(.writing-focus) .journal-practice-heading .journal-music>:is(.journal-song-credit,p){text-align:start}
   }
  }
@@ -347,14 +343,11 @@
  .post-music-editor .journal-music .journal-apple-attachment>.journal-apple-toggle{grid-row:1;grid-column:1}
  .post-music-editor .journal-music .journal-apple-attachment>.journal-music-remove{grid-row:1;grid-column:2}
  .post-music-editor .journal-music .journal-apple-attachment>.journal-apple-player{grid-column:1/-1}
- .journal-music .journal-apple-attachment>.journal-music-remove{align-self:center;order:3}
- #studentJournalPage .journal-practice-heading .journal-apple-attachment>.journal-music-remove{order:2;align-self:center}
- #studentJournalPage .journal-practice-heading .journal-apple-toggle{max-width:calc(100% - 96px)}
+ .journal-apple-attachment>.journal-music-remove{align-self:center;order:3}
+ #studentJournalPage .journal-practice-heading .journal-music-remove{order:2}
  @media(max-width:599px){
-  #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-toggle{margin-inline:0;max-width:calc(100% - 96px)}
   #studentJournalPage:not(.writing-focus) .journal-practice-heading .journal-apple-attachment>.journal-music-remove{margin-inline-end:auto}
  }
- @media(min-width:600px){#studentJournalPage .journal-practice-heading .journal-apple-toggle{max-width:min(36%,320px)}}
  .journal-music .journal-music-remove:focus-visible{outline:2px solid #624886;outline-offset:-2px}
  /* A real bottom sheet: the handle alone captures vertical gestures. The
     viewport, not the list's contents, determines both snap heights. */
@@ -368,7 +361,7 @@
   .journal-music .music-sheet .music-sheet-handle{display:grid;place-items:center;flex:none;width:100%;height:32px;min-height:32px;
    margin:0;padding:0;background:transparent;border:0;box-shadow:none;touch-action:none;cursor:ns-resize}
   .music-sheet-handle::before{content:'';width:44px;height:4px;border-radius:4px;background:#a59bad}
-  .journal-music .music-sheet .music-heading{flex:none;margin-bottom:4px}
+  .journal-music .music-heading{flex:none;margin-bottom:4px}
   .journal-music .music-library{height:auto;flex:1;min-height:0}
   .journal-music .music-sheet .music-volume{top:82px}
   .journal-music .music-clip{flex:none}
@@ -379,6 +372,5 @@
  @media(max-height:480px){
   .journal-music .music-sheet{--music-snap-height:98dvh;padding-block:2px}
   .journal-music .music-sheet .music-sheet-handle{display:none}
-  .journal-music .music-sheet .music-sheet-handle{height:24px;min-height:24px}
  }
 </style>
