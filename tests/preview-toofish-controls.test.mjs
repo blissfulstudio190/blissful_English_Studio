@@ -59,3 +59,18 @@ test('More menu uses current live controls, preserves disabled states and routes
  nextItems[0].click();
  assert.equal(calls.at(-1),'next');
 });
+
+test('A kept picture without words does not offer the whole-post lesson twice',()=>{
+ const root=new Element('article'),calls=[];
+ const scrap=button('저장됨','secondary post-cut-scrap',()=>calls.push('scrap'));
+ scrap.setAttribute('aria-label','저장됨 · 글 전체 공부하기');scrap.dataset.wholePost='1';
+ const study=button('공부하기','post-slides-study',()=>calls.push('study'));
+ root.children=[scrap,study];
+ const items=postSlideLearningItems(root);
+ assert.deepEqual(Array.from(items,b=>b.textContent),['공부하기']);
+ items[0].click();
+ assert.deepEqual(calls,['study']);
+ // Without the post's own study button, the kept picture's button remains the way in.
+ root.children=[scrap];
+ assert.equal(postSlideLearningItems(root).length,1);
+});

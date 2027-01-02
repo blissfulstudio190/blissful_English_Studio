@@ -476,7 +476,7 @@ function postCutTools(post,open,home=false){
   })));
   // The shared notebook button is icon-only at a fixed width; this one names the picture it keeps.
   scrap.append(notebookGlyph('scrap'),make('span','',open&&has?'저장됨':name));
-  if(whole)scrap.setAttribute('aria-label','글 전체 공부하기');
+  if(whole){scrap.dataset.wholePost='1';scrap.setAttribute('aria-label','글 전체 공부하기')}
   actions.push(scrap);
   // A swipe during a save must not offer a second one.
   if(busy)for(const b of actions)b.disabled=true;
@@ -543,7 +543,10 @@ function postSlideActions(actions,tools){
 function postSlideLearningItems(root){
  if(!root)return [];
  const selectors=['.post-cut-quick button','.picture-word-heading .post-cut-add','.picture-extras button','.post-slides-study'];
- return [...root.querySelectorAll(selectors.join(','))].filter(source=>!source.hidden).map(source=>{
+ const sources=[...root.querySelectorAll(selectors.join(','))].filter(source=>!source.hidden);
+ // A kept picture without words starts the whole post, as the post's own study button does: offer it once.
+ const whole=sources.some(source=>source.classList.contains('post-slides-study'));
+ return sources.filter(source=>!(whole&&source.dataset.wholePost)).map(source=>{
   const all=source.classList.contains('post-cut-all')||source.getAttribute('aria-label')==='모든단어 단어장에 추가',add=source.classList.contains('post-cut-add');
   const scrap=source.classList.contains('post-cut-scrap'),study=source.classList.contains('post-slides-study');
   const text=source.textContent.trim(),label=source.getAttribute('aria-label');
@@ -560,9 +563,21 @@ function postSlideMenu(post,items){
   const sheet=make('dialog','post-slides-sheet');sheet.setAttribute('aria-label',post.title+' · 더보기');
   // Sharing keeps the sheet open for its status; other choices close it before they act.
   const root=open.closest('.daily-post')||$('#dailyPostPopupBody')?.querySelector('.daily-post');
-  const entries=[...postSlideLearningItems(root),...list];
-  for(const item of entries)item.classList.add('post-sheet-item');
-  sheet.append(...entries);
+  let learning=[],place=()=>{};
+  const paintLearning=()=>{
+   const focused=learning.includes(document.activeElement);
+   for(const item of learning)item.remove();
+   learning=postSlideLearningItems(root);
+   for(const item of [...learning,...list])item.classList.add('post-sheet-item');
+   sheet.prepend(...learning);
+   // A kept post's own 공부하기 opens the same whole-post lesson as the live one above it.
+   for(const item of list)if(item.dataset?.postKept&&learning.some(live=>live.textContent===item.textContent))item.remove();
+   place();if(focused)learning[0]?.focus({preventScroll:true});
+  };
+  sheet.append(...list);paintLearning();
+  // A swipe still settling, or a finished save, replaces the live buttons: follow them while the menu is open.
+  const quick=root?.querySelector('.post-cut-quick'),watch=quick&&new MutationObserver(paintLearning);
+  watch?.observe(quick,{childList:true});
   // Credits the licences ask for, out of the way of the story.
   const credit=(open.closest('.daily-post')||$('#dailyPostPopup'))?.querySelector('.post-music .music-credit');
   if(credit){const song=make('p','tiny post-sheet-note',credit.textContent.startsWith('Music:')?'':'음악 · ');song.append(...credit.cloneNode(true).childNodes);sheet.append(song)}
@@ -572,13 +587,18 @@ function postSlideMenu(post,items){
    else if(event.target.closest('button')&&!event.target.closest('[data-sheet-stay]'))sheet.close();
   },true);
   const shut=()=>sheet.close();window.addEventListener('resize',shut);
-  sheet.addEventListener('close',()=>{window.removeEventListener('resize',shut);sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
+  sheet.addEventListener('close',()=>{watch?.disconnect();window.removeEventListener('resize',shut);sheet.remove();if(open.isConnected)open.focus({preventScroll:true})});
   document.body.append(sheet);sheet.showModal();
   // A short list beside the button, so the post stays in view. It opens upward when there is more room there.
-  const at=open.getBoundingClientRect(),edge=8,below=innerHeight-at.bottom-edge,up=below<sheet.offsetHeight&&at.top>below;
-  sheet.style.setProperty('max-height',Math.max(120,(up?at.top:below)-edge)+'px','important');
-  sheet.style.left=Math.max(edge,at.right-sheet.offsetWidth)+'px';
-  sheet.style.top=(up?at.top-sheet.offsetHeight:at.bottom)+'px';
+  place=()=>{
+   sheet.style.removeProperty('max-height');
+   const at=open.getBoundingClientRect(),edge=8,below=innerHeight-at.bottom-edge,up=below<sheet.offsetHeight&&at.top>below;
+   sheet.style.setProperty('max-height',Math.max(120,(up?at.top:below)-edge)+'px','important');
+   sheet.style.left=Math.max(edge,at.right-sheet.offsetWidth)+'px';
+   sheet.style.top=(up?at.top-sheet.offsetHeight:at.bottom)+'px';
+  };
+  // Shared icons join the items just after they are added and widen the list: place it again once they are in.
+  place();requestAnimationFrame(()=>{if(sheet.open)place()});
  }),'게시글 더보기');
  open.setAttribute('aria-haspopup','dialog');return open;
 }
