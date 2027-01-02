@@ -3241,6 +3241,35 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
 
+    def test_task_weekly_repeat_idempotency_and_delete_undo(self):
+        from studio_learning_tasks import learning_tasks, apply_task_change
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b')
+        data=dict(action='add', text='Weekly task', repeat_days=[0,2],
+                  request_id='synthetic-task-retry-123')
+        result=self.post(member,path,data)
+        self.assertEqual(result.status_code,200,result.json)
+        ident=next(x['id'] for x in result.json['items'] if x['text']=='Weekly task')
+        try:
+            retry=self.post(member,path,data)
+            self.assertEqual([x['id'] for x in retry.json['items'] if x['text']=='Weekly task'],[ident])
+            with self.studio.db() as c:
+                apply_task_change(c,'student_a',dict(action='check',id=ident,done=True),'2027-01-04')
+                self.assertTrue(next(x for x in learning_tasks(c,'student_a','2027-01-05') if x['id']==ident)['done'])
+                self.assertFalse(next(x for x in learning_tasks(c,'student_a','2027-01-06') if x['id']==ident)['done'])
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident,undoable=True)).status_code,200)
+            self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
+            self.assertEqual(self.post(other,path,dict(action='restore',id=ident)).status_code,404)
+            restored=self.post(member,path,dict(action='restore',id=ident))
+            self.assertEqual(restored.status_code,200,restored.json)
+            self.assertEqual(next(x for x in restored.json['items'] if x['id']==ident)['repeat_days'],[0,2])
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident,undoable=True)).status_code,200)
+            with self.studio.db() as c:
+                c.execute("UPDATE studio_items SET payload=json_set(payload,'$.delete_until',1) WHERE id=?",(ident,))
+            self.assertEqual(self.post(member,path,dict(action='restore',id=ident)).status_code,404)
+        finally:
+            with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
     def test_task_deadlines_archive_without_completion(self):
         from datetime import timedelta
         path='/api/learning/tasks'
