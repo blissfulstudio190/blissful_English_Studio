@@ -11,9 +11,9 @@
   track.className='home-post-track';first.before(track);track.append(first);
   for(let i=1;i<total;i++){const image=document.createElement('img');image.alt='';image.decoding='async';track.append(image)}
   // Below the picture, so it never covers the artwork.
-  const foot=document.createElement('span'),bar=document.createElement('span'),done=document.createElement('i');
+  const foot=document.createElement('span'),bar=document.createElement('span');
   foot.className='home-post-foot';bar.className='home-post-bar';count.className='home-post-count';
-  bar.setAttribute('aria-hidden','true');bar.append(done);foot.append(bar,count);face.after(foot);
+  const paintDots=studioPageDots(bar,total);paintDots(0);foot.append(bar,count);face.after(foot);
   let at=0,next=null;
   if(link.dataset.next){
    next=document.createElement('a');next.className='home-post-next';next.hidden=true;
@@ -21,7 +21,7 @@
    item.append(next);
   }
   function paint(){
-   count.textContent=(at+1)+' / '+total;done.style.width=(at+1)/total*100+'%';
+   count.textContent=(at+1)+' / '+total;paintDots(at);
    // The next two pictures are ready before the finger moves.
    for(const i of [at,at+1,at+2]){const image=track.children[i];if(i&&image&&!image.src)image.src=source+'&slide='+(i+1)}
    // Opening the post goes on from this picture.

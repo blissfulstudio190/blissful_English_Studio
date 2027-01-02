@@ -93,7 +93,7 @@ function openPassAdjustment(){
  // Derive both the label and the submitted ID from this single roster entry.
  form.reset();
  const state=form.elements.financial_state,delta=form.elements.delta;
- const syncState=()=>{state.disabled=Number(delta.value)<=0;state.closest('label').hidden=state.disabled};
+ const syncState=()=>{state.disabled=Number(delta.value)<=0;const label=state.closest('label');label.hidden=state.disabled;label.style.display=state.disabled?'none':''};
  delta.oninput=syncState;syncState();
  form.dataset.owner=target.id;
  $('#adminPassAdjustOwner').textContent='Student: '+teacherStudentName(target,extraData.students);
