@@ -1,5 +1,5 @@
 let learningOverviewSequence=0;
-function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
+function clearLearningOverview(){clearTimeout(taskDayTimer);dismissTaskUndo();parkInlineForm($('#learningTaskDeadlineDialog'));learningOverviewSequence++;progressSnapshot=null;window.StudioLearningInsights?.clear();for(const id of ['todayLearning','learningReferences','myProgressOverview','learningTasks'])$('#'+id).hidden=true;$('#learningTaskList').replaceChildren();$('#learningTaskText').value='';$('#learningTaskUrgent').checked=$('#learningTaskImportant').checked=false;setTaskDate('','');$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;$('#learningTaskDeadlineControl').classList.remove('has-date');$('#learningTaskDeadlineDialog').close();$('#learningTaskStatus').textContent='';$('#learningReferenceList').replaceChildren();$('#myProgressList').replaceChildren();$('#reviewPathOverview').replaceChildren();$('#myProgressMoreList').replaceChildren();$('#learningOverviewStatus').textContent=''}
 const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',write:'Writing'};
 let learningTaskBusy=false;
 function paintLearningTasks(items=[]){
@@ -66,7 +66,7 @@ function paintLearningTasks(items=[]){
   const edit=action('수정','edit',()=>editLearningTask(item,row,edit));edit.dataset.taskEdit='';
   if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text);
   const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.learning-task-row')));
-  deadline.title='학습 유형 · 반복 · 마감일 설정';
+  deadline.title='반복 · 마감일 설정';
   deadline.classList.toggle('has-date',!!item.deadline);
   if(item.expired)action('Reopen','refresh',()=>void changeLearningTask({action:'reopen',id:item.id}));
   if(item.note_id)action('Open homework','note',()=>void showLessonNote('','',{noteId:item.note_id,homework:true}));
@@ -187,11 +187,11 @@ function syncTaskOptions(suffix){
  date.disabled=repeat.checked;if(repeat.checked)setTaskDate(suffix,'');
 }
 function taskOptions(suffix){
- return {category:$('#learningTaskCategory'+suffix).value,repeat_daily:$('#learningTaskRepeat'+suffix).checked};
+ return {repeat_daily:$('#learningTaskRepeat'+suffix).checked};
 }
 function openLearningTaskDeadline(item,row){
  const dialog=$('#learningTaskDeadlineDialog'),form=$('#learningTaskDeadlineEditForm'),field=$('#learningTaskDeadlineEdit');
- setTaskDate('Edit',item.deadline||'');$('#learningTaskCategoryEdit').value=item.category||'';$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;syncTaskOptions('Edit');
+ setTaskDate('Edit',item.deadline||'');$('#learningTaskRepeatEdit').disabled=!!item.note_id;$('#learningTaskRepeatEdit').checked=!!item.repeat_daily&&!item.note_id;syncTaskOptions('Edit');
  const save=async deadline=>{dialog.close();await changeLearningTask({action:'settings',id:item.id,deadline:deadline||null,...taskOptions('Edit')})};
  form.onsubmit=e=>{e.preventDefault();void save(field.value)};
  $('#learningTaskDeadlineRemove').onclick=()=>{field.value='';void save('')};
@@ -250,7 +250,7 @@ $('#learningTaskForm').onsubmit=async e=>{
  e.preventDefault();
  const field=$('#learningTaskText'),urgent=$('#learningTaskUrgent'),important=$('#learningTaskImportant'),deadline=$('#learningTaskDeadline'),text=field.value.trim(),date=deadline.value;
  if(text&&await changeLearningTask({action:'add',text,urgent:urgent.checked,important:important.checked,deadline:date||null,...taskOptions('')})&&field.value.trim()===text){
-  field.value='';urgent.checked=important.checked=false;setTaskDate('','');$('#learningTaskCategory').value='';$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;
+  field.value='';urgent.checked=important.checked=false;setTaskDate('','');$('#learningTaskRepeat').checked=false;syncTaskOptions('');$('#learningTaskDeadlineControl').open=false;
  }
 };
 const progressPeriods=Object.freeze({today:'Daily Statistics',this_week:'Weekly Overview',month:'Monthly Overview',all:'All Records'});
