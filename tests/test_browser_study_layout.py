@@ -8417,9 +8417,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     """ + renderer + "paintLearningTasks(tasks);")
                 urgent = page.locator('button[data-task-priority="urgent"]')
                 important = page.locator('button[data-task-priority="important"]')
-                row=page.locator('.learning-task-row')
+                row=page.locator('.task-row')
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                expect(row.locator('details.learning-task-actions')).to_have_count(0)
+                expect(row.locator('details.task-actions')).to_have_count(0)
                 expect(urgent).to_be_visible()
                 expect(important).to_be_visible()
                 expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
@@ -8431,17 +8431,17 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 expect(urgent).to_have_attribute('aria-pressed','false')
                 urgent.click()
                 expect(row).to_have_attribute('data-task-tone','urgent')
-                done=page.locator('.learning-task-label input')
+                done=page.locator('.task-label input')
                 done.click()
-                completed=page.locator('details.learning-task-completed')
+                completed=page.locator('details.task-completed')
                 expect(completed.locator('summary')).to_have_text('Completed (1)')
-                expect(completed.locator('.learning-task-row')).to_have_count(1)
+                expect(completed.locator('.task-row')).to_have_count(1)
                 expect(done).to_be_hidden()
                 completed.locator('summary').click()
                 expect(done).to_be_visible()
                 expect(row).to_have_attribute('data-task-tone','complete')
                 expect(row.locator('button[data-task-priority][aria-pressed=true]')).to_have_count(2)
-                expect(page.locator('.learning-task-label span')).to_have_css('text-decoration-line','line-through')
+                expect(page.locator('.task-label span')).to_have_css('text-decoration-line','line-through')
                 done.uncheck()
                 expect(completed).to_have_count(0)
                 expect(done).to_be_visible()
@@ -8464,8 +8464,8 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         'el=>el.scrollWidth<=el.clientWidth+2'))
                     if width != 1280:
                         for control in page.locator(
-                            '#learningTaskText,#learningTaskForm>button,.learning-task-flag,'
-                            '.learning-task-label,.learning-task-actions>button,#learningTaskDeadlineControl>summary'
+                            '#learningTaskText,#learningTaskForm>button,.task-flag,'
+                            '.task-label,.task-actions>button,#learningTaskDeadlineControl>summary'
                         ).all():
                             if not control.is_visible(): continue
                             box=control.bounding_box()
@@ -8474,9 +8474,9 @@ class ResponsiveStudyLayout(unittest.TestCase):
                 page.get_by_role('button',name='수정',exact=True).click()
                 page.get_by_role('textbox',name='할 일 내용').fill('Updated task')
                 page.keyboard.press('Enter')
-                expect(page.locator('.learning-task-label span')).to_have_text('Updated task')
+                expect(page.locator('.task-label span')).to_have_text('Updated task')
                 page.get_by_role('button',name='삭제',exact=True).click()
-                expect(page.locator('.learning-task-row')).to_have_count(0)
+                expect(page.locator('.task-row')).to_have_count(0)
                 expect(page.locator('.task-group-count')).to_have_text('0 / 0')
             finally:
                 browser.close()
@@ -8518,10 +8518,10 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertTrue(row.evaluate("e=>getComputedStyle(e).backgroundColor!==''"))
                         for el in (eng,row,page.locator('#learningTasks')):
                             self.assertTrue(el.evaluate('e=>e.scrollWidth<=e.clientWidth+2'),width)
-                        eng.locator('summary.learning-task-group-summary').click()
+                        eng.locator('summary.task-group-summary').click()
                         expect(row).to_be_hidden()
                         expect(eng.locator('.task-group-count')).to_be_visible()
-                        eng.locator('summary.learning-task-group-summary').click()
+                        eng.locator('summary.task-group-summary').click()
                         row.locator('input[type=checkbox]').check()
                         expect(eng.locator('.task-group-count')).to_have_text('2 / 2')
                         expect(page.locator('[data-group-id="personal"] .task-group-count')).to_have_text('0 / 1')
@@ -8558,7 +8558,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             paintLearningTasks(tasks);return true;
                         }
                         """+UI_CONTROLS+renderer+setup+journal_dropdown_script()+"""
-                        bindStudioDropdown($('#learningTaskDeadlineControl'),$('.learning-task-deadline-picker'));
+                        bindStudioDropdown($('#learningTaskDeadlineControl'),$('.task-deadline-picker'));
                         paintLearningTasks(tasks);
                     """)
                     expect(page.locator('#learningTaskCategory')).to_have_count(0)
@@ -8575,19 +8575,19 @@ class ResponsiveStudyLayout(unittest.TestCase):
                         self.assertTrue(page.locator('#learningTaskDays').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
                     page.locator('#learningTaskDeadlineControl>summary').click()
                     page.locator('#learningTaskSort').click()
-                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','due')
-                    expect(page.locator('.learning-task-moves')).to_have_count(0)
+                    expect(page.locator('.task-row').first).to_have_attribute('data-task-id','due')
+                    expect(page.locator('.task-moves')).to_have_count(0)
                     page.locator('#learningTaskSort').click()
-                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','first')
+                    expect(page.locator('.task-row').first).to_have_attribute('data-task-id','first')
                     # Dispatch a native drag with a DataTransfer; pointer/touch uses the same reorder action.
                     page.evaluate("""() => {
-                        const source=document.querySelector('[data-task-id="first"] .learning-task-moves');
+                        const source=document.querySelector('[data-task-id="first"] .task-moves');
                         const target=document.querySelector('[data-task-id="urgent"]');
                         const dataTransfer=new DataTransfer();
                         source.dispatchEvent(new DragEvent('dragstart',{dataTransfer,bubbles:true}));
                         target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
                     }""")
-                    expect(page.locator('.learning-task-row').last).to_have_attribute('data-task-id','first')
+                    expect(page.locator('.task-row').last).to_have_attribute('data-task-id','first')
                 finally:
                     browser.close()
 
@@ -8619,13 +8619,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                             Object.assign(tasks.find(t=>t.id===data.id),data);paintLearningTasks(tasks);return true;
                         }
                         """ + renderer + "paintLearningTasks(tasks);")
-                    rows = page.locator('.learning-task-row')
+                    rows = page.locator('.task-row')
                     first, second = rows.nth(0), rows.nth(1)
                     field = page.get_by_role('textbox', name='할 일 내용')
-                    text = first.locator('.learning-task-label>span')
+                    text = first.locator('.task-label>span')
                     # A long task is cut to two lines. Once opened, editing it moves nothing.
                     folded = text.bounding_box()['height']
-                    if first.locator('.learning-task-more').is_visible():
+                    if first.locator('.task-more').is_visible():
                         first.get_by_role('button', name='더 보기').click()
                         self.assertGreater(text.bounding_box()['height'], folded)
                     before = text.bounding_box()
@@ -8636,7 +8636,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     after = field.bounding_box()
                     for key in ('x', 'y', 'width', 'height'):
                         self.assertAlmostEqual(before[key], after[key], delta=2, msg=(width, key))
-                    expect(first.locator('.learning-task-more')).to_be_hidden()
+                    expect(first.locator('.task-more')).to_be_hidden()
                     # Typing and clicking in the text never checks the task.
                     field.click()
                     page.keyboard.press('Space')
@@ -8673,13 +8673,13 @@ class ResponsiveStudyLayout(unittest.TestCase):
                     page.evaluate('fail=false')
                     field.press('Enter')
                     expect(field).to_have_count(0)
-                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    expect(second.locator('.task-label>span')).to_have_text('새벽기도 5:30')
                     # An empty text is never sent.
                     sent = page.evaluate('calls.length')
                     second.get_by_role('button', name='수정', exact=True).click()
                     field.fill('  ')
                     field.press('Enter')
-                    expect(second.locator('.learning-task-label>span')).to_have_text('새벽기도 5:30')
+                    expect(second.locator('.task-label>span')).to_have_text('새벽기도 5:30')
                     self.assertEqual(page.evaluate('calls.length'), sent)
                     self.assertEqual(popups, [])
                     page.close()

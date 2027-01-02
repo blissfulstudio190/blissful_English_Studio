@@ -5,9 +5,9 @@ const homeworkGoalNames={read:'Reading',listen:'Listening',shadow:'Shadowing',wr
 let learningTaskBusy=false;
 function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[]){
  parkInlineForm($('#learningTaskDeadlineDialog'));
- const list=$('#learningTaskList'),open=list.querySelector('.learning-task-edit'),limit=5;
+ const list=$('#learningTaskList'),open=list.querySelector('.task-edit'),limit=5;
  // Preserve an unfinished edit and only the groups opened on this visit.
- const draft=open&&!open.readOnly?{id:open.closest('.learning-task-row').dataset.taskId,text:open.value}:null;let resume=null;
+ const draft=open&&!open.readOnly?{id:open.closest('.task-row').dataset.taskId,text:open.value}:null;let resume=null;
  list.taskItems=items;list.taskGroups=groups;
  fillTaskGroups($('#learningTaskGroup'),groups,$('#learningTaskGroup').value);
  const filter=$('#learningTaskFilter').value,filterDay=filter==='today'||filter==='upcoming'?today():'';
@@ -25,42 +25,42 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
  const content=document.createDocumentFragment();
  function group(parent,previous,name,title,tasks,pendingIds){
   if(!tasks.length)return;
-  const cls='learning-task-'+name,details=make('details',cls),summary=make('summary','learning-task-overflow-heading');
+  const cls='task-'+name,details=make('details',cls),summary=make('summary','task-overflow-heading');
   summary.append(make('span','',title));
   details.open=(name==='completed'&&filter==='done')||!!previous?.querySelector('.'+cls)?.open;
   details.addEventListener('toggle',fitLearningTaskText);
   details.append(summary,...tasks.map(t=>taskRow(t,pendingIds)));parent.append(details);
  }
  function taskRow(item,pendingIds){
-  const row=make('div','learning-task-row'),label=make('label','learning-task-label'),check=make('input'),text=make('span','task-clamped',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);label.classList.toggle('task-long-text',String(item.text||'').length>36);
+  const row=make('div','task-row'),label=make('label','task-label'),check=make('input'),text=make('span','task-clamped',item.text);check.type='checkbox';check.checked=!!item.done;label.append(check,text);row.classList.toggle('done',!!item.done);label.classList.toggle('task-long-text',String(item.text||'').length>36);
   if(String(item.text||'').length>36){
-   const more=button('더 보기','link learning-task-more',e=>{
+   const more=button('더 보기','link task-more',e=>{
     e.preventDefault();const cut=text.classList.toggle('task-clamped');more.textContent=cut?'더 보기':'접기';more.setAttribute('aria-expanded',String(!cut));
    });
    more.hidden=true;more.setAttribute('aria-expanded','false');label.append(more);
   }
-  const type=item.goal||item.category;if(type&&homeworkGoalNames[type])label.append(make('small','learning-task-deadline',homeworkGoalNames[type]));
-  if(item.repeat_daily||item.repeat_days?.length){const days=['월','화','수','목','금','토','일'];label.append(make('small','learning-task-deadline',item.repeat_daily?'매일 반복':'매주 '+item.repeat_days.map(d=>days[d]).join(' · ')))}
+  const type=item.goal||item.category;if(type&&homeworkGoalNames[type])label.append(make('small','task-deadline',homeworkGoalNames[type]));
+  if(item.repeat_daily||item.repeat_days?.length){const days=['월','화','수','목','금','토','일'];label.append(make('small','task-deadline',item.repeat_daily?'매일 반복':'매주 '+item.repeat_days.map(d=>days[d]).join(' · ')))}
   if(/^#[0-9a-f]{6}$/i.test(item.color||''))row.dataset.customColor=item.color;
   row.dataset.urgent=String(!!item.urgent);row.dataset.important=String(!!item.important);
   row.dataset.taskTone=item.expired?'expired':item.done?'complete':item.urgent?'urgent':item.important?'important':'normal';
   if(item.deadline){
-   const due=make('small','learning-task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':''));
+   const due=make('small','task-deadline',item.deadline+(item.expired?' · Expired':item.done?' · Completed':''));
    if(!archived(item))due.dataset.taskDeadline=item.deadline;
    label.append(due);
-  }else if(archived(item))label.append(make('small','learning-task-deadline',item.expired?'Expired':'Completed'));
+  }else if(archived(item))label.append(make('small','task-deadline',item.expired?'Expired':'Completed'));
   check.onchange=async()=>{const done=check.checked;check.disabled=true;if(!await changeLearningTask({action:'check',id:item.id,done})){check.checked=!done;check.disabled=false;if(document.activeElement===document.body)check.focus({preventScroll:true})}};
-  const actions=make('div','learning-task-actions');
+  const actions=make('div','task-actions');
   actions.setAttribute('role','group');actions.setAttribute('aria-label','할 일 설정');
   const action=(name,icon,handler)=>{
-   const control=button('','secondary compact-action learning-task-icon',handler);
+   const control=button('','secondary compact-action task-icon',handler);
    control.setAttribute('aria-label',name);control.title=name;
    const symbol=make('span');symbol.dataset.actionIcon=icon;symbol.setAttribute('aria-hidden','true');control.append(symbol);
    actions.append(control);return control;
   };
   row.append(label);
   if(!auto&&!archived(item)&&(pendingIds.length>1||groups.length)){
-   const moves=make('div','learning-task-moves');moves.setAttribute('role','group');moves.setAttribute('aria-label','순서 변경');
+   const moves=make('div','task-moves');moves.setAttribute('role','group');moves.setAttribute('aria-label','순서 변경');
    const index=pendingIds.indexOf(item.id);
    for(const [direction,step,name] of [['up',-1,'위로 이동'],['down',1,'아래로 이동']]){
     const move=action(name,'chevron-'+direction,()=>void moveLearningTask(pendingIds,index,step,limit));
@@ -71,11 +71,11 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
   }
   for(const [key,name,icon] of [['urgent','Urgent','urgent'],['important','Important','star']]){
    const toggle=action(name,icon,async()=>{toggle.disabled=true;if(!await changeLearningTask({action:'priority',id:item.id,[key]:!item[key]}))toggle.disabled=false});
-   toggle.classList.add('learning-task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
+   toggle.classList.add('task-priority-option');toggle.dataset.taskPriority=key;toggle.setAttribute('aria-pressed',String(!!item[key]));
   }
   const edit=action('수정','edit',()=>editLearningTask(item,row,edit));edit.dataset.taskEdit='';
   if(draft?.id===String(item.id))resume=()=>editLearningTask(item,row,edit,draft.text);
-  const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.learning-task-row')));
+  const deadline=action(item.deadline?'마감일 변경':'마감일 설정','calendar',()=>openLearningTaskDeadline(item,deadline.closest('.task-row')));
   deadline.title='반복 · 마감일 설정';
   deadline.classList.toggle('has-date',!!(item.deadline||item.repeat_daily||item.repeat_days?.length));
   if(item.expired)action('Reopen','refresh',()=>void changeLearningTask({action:'reopen',id:item.id}));
@@ -89,21 +89,21 @@ function paintLearningTasks(items=[],groups=$('#learningTaskList').taskGroups||[
  for(const g of [...groups,{id:'',name:'Ungrouped',color:'#a6a6a6'}]){
   const allPending=pending.filter(t=>key(t)===g.id),allDone=completed.filter(t=>key(t)===g.id);
   const active=allPending.filter(visible),done=allDone.filter(visible),missed=expired.filter(t=>key(t)===g.id&&visible(t));
-  const previous=[...list.querySelectorAll('.learning-task-group')].find(el=>el.dataset.groupId===g.id);
-  const section=make('section','learning-task-group');section.dataset.groupId=g.id;section.style.setProperty('--task-group-color',/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#a6a6a6');
-  const disclosure=make('details','learning-task-group-body'),header=make('div','learning-task-group-header');
-  const summary=make('summary','learning-task-group-summary');
+  const previous=[...list.querySelectorAll('.task-group')].find(el=>el.dataset.groupId===g.id);
+  const section=make('section','task-group');section.dataset.groupId=g.id;section.style.setProperty('--task-group-color',/^#[0-9a-f]{6}$/i.test(g.color)?g.color:'#a6a6a6');
+  const disclosure=make('details','task-group-body'),header=make('div','task-group-header');
+  const summary=make('summary','task-group-summary');
   const icon=make('span','task-group-icon');icon.dataset.actionIcon=g.id?'folder':'todo';icon.setAttribute('aria-hidden','true');
   const ratio=make('span','task-group-count',allDone.length+' / '+(allPending.length+allDone.length));ratio.setAttribute('aria-label',allDone.length+' of '+(allPending.length+allDone.length)+' completed');
   summary.append(icon,make('span','task-group-name',g.name),ratio);
-  disclosure.open=filter==='done'||(previous?previous.querySelector('.learning-task-group-body').open:true);
+  disclosure.open=filter==='done'||(previous?previous.querySelector('.task-group-body').open:true);
   disclosure.addEventListener('toggle',fitLearningTaskText);
   const actions=make('div','task-group-actions');
-  const add=button('+','secondary learning-task-icon',()=>{if($('#learningTaskFilter').value!=='all'){$('#learningTaskFilter').value='all';paintLearningTasks(items,groups)}$('#learningTaskGroup').value=g.id;$('#learningTaskText').focus()});add.title='할 일 추가: '+g.name;add.setAttribute('aria-label',add.title);actions.append(add);
-  if(g.id){const edit=button('⋯','secondary learning-task-icon',()=>openTaskGroupEditor(g));edit.title='그룹 설정: '+g.name;edit.setAttribute('aria-label',edit.title);actions.append(edit)}
+  const add=button('+','secondary task-icon',()=>{if($('#learningTaskFilter').value!=='all'){$('#learningTaskFilter').value='all';paintLearningTasks(items,groups)}$('#learningTaskGroup').value=g.id;$('#learningTaskText').focus()});add.title='할 일 추가: '+g.name;add.setAttribute('aria-label',add.title);actions.append(add);
+  if(g.id){const edit=button('⋯','secondary task-icon',()=>openTaskGroupEditor(g));edit.title='그룹 설정: '+g.name;edit.setAttribute('aria-label',edit.title);actions.append(edit)}
   // Keep the native disclosure and separate actions as siblings, not nested controls.
   header.append(actions);disclosure.append(summary);
-  const body=make('div','learning-task-group-rows'),pendingIds=allPending.map(t=>t.id);
+  const body=make('div','task-group-rows'),pendingIds=allPending.map(t=>t.id);
   body.append(...active.slice(0,limit).map(t=>taskRow(t,pendingIds)));
   group(body,previous,'overflow','나머지 '+(active.length-limit)+'개',active.slice(limit),pendingIds);
   group(body,previous,'completed','Completed ('+done.length+')',done,pendingIds);
@@ -164,7 +164,7 @@ function refreshTaskDays(){
  const day=today(),tomorrow=new Date(Date.parse(day)+86400000).toISOString().slice(0,10);
  const midnight=Date.parse(tomorrow+'T00:00:00+09:00');
  for(const due of dates){
-  const date=due.dataset.taskDeadline,row=due.closest('.learning-task-row');
+  const date=due.dataset.taskDeadline,row=due.closest('.task-row');
   const badge=date===day?'Today':date===tomorrow?'Tomorrow':'';
   row.classList.toggle('task-today',date===day);paintTaskRowColor(row);
   due.classList.toggle('overdue',date<day);
@@ -177,24 +177,24 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshTas
 window.addEventListener('pageshow',refreshTaskDays);
 // Long tasks show two lines. The button appears only where words are cut.
 function fitLearningTaskText(){
- for(const more of document.querySelectorAll('#learningTaskList .learning-task-more')){
+ for(const more of document.querySelectorAll('#learningTaskList .task-more')){
   const text=more.parentElement.querySelector(':scope>span');
   if(text?.clientHeight&&text.classList.contains('task-clamped'))more.hidden=text.scrollHeight<=text.clientHeight+2;
  }
 }
 addEventListener('resize',fitLearningTaskText);
 function learningTaskEditButton(id){
- return [...document.querySelectorAll('#learningTaskList .learning-task-row')].find(el=>el.dataset.taskId===String(id))?.querySelector('[data-task-edit]');
+ return [...document.querySelectorAll('#learningTaskList .task-row')].find(el=>el.dataset.taskId===String(id))?.querySelector('[data-task-edit]');
 }
 // The text becomes a white field in the same place. Enter, the same button or a tap elsewhere saves; Escape cancels.
 async function editLearningTask(item,row,control,draft=null){
- const open=document.querySelector('#learningTaskList .learning-task-edit');
+ const open=document.querySelector('#learningTaskList .task-edit');
  if(open){
   const same=row.contains(open);
   if(await open.commit(same)&&!same)learningTaskEditButton(item.id)?.click();
   return;
  }
- const text=row.querySelector('.learning-task-label>span'),field=make('textarea','learning-task-edit'),icon=control.querySelector('[data-action-icon]');
+ const text=row.querySelector('.task-label>span'),field=make('textarea','task-edit'),icon=control.querySelector('[data-action-icon]');
  const name=(label,symbol)=>{control.setAttribute('aria-label',label);control.title=label;icon.dataset.actionIcon=symbol};
  const resize=()=>{field.style.height='0px';field.style.height=field.scrollHeight+'px'};
  const outside=e=>{
@@ -233,8 +233,8 @@ async function moveLearningTask(order,index,step,limit){
  const ids=order.slice(),id=ids[index];ids.splice(index,1);ids.splice(index+step,0,id);
  if(!await changeLearningTask({action:'reorder',ids}))return;
  const list=$('#learningTaskList');
- const row=[...list.querySelectorAll('.learning-task-row')].find(el=>el.dataset.taskId===String(id));
- const overflow=row?.closest('.learning-task-overflow');if(index+step>=limit&&overflow)overflow.open=true;
+ const row=[...list.querySelectorAll('.task-row')].find(el=>el.dataset.taskId===String(id));
+ const overflow=row?.closest('.task-overflow');if(index+step>=limit&&overflow)overflow.open=true;
  const moves=[...row?.querySelectorAll('[data-task-move]:not(:disabled)')||[]];
  (moves.find(el=>el.dataset.taskMove===(step<0?'up':'down'))||moves[0])?.focus();
 }
@@ -242,12 +242,12 @@ function connectTaskDrag(moves,row,order,id){
  moves.title='드래그 또는 화살표로 순서 변경';
  moves.draggable=true;
  const list=row.ownerDocument.querySelector('#learningTaskList');
- const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest('.learning-task-row,.learning-task-group');
+ const targetAt=(x,y)=>document.elementFromPoint(x,y)?.closest('.task-row,.task-group');
  const clear=()=>list.querySelectorAll('.task-drop-target').forEach(el=>el.classList.remove('task-drop-target'));
  const highlight=target=>{clear();if(target&&target!==row&&order.includes(target.dataset.taskId))target.classList.add('task-drop-target')};
  const drop=target=>{
   clear();const index=order.indexOf(id),to=order.indexOf(target?.dataset.taskId);
-  const group=target?.closest('.learning-task-group'),source=row.closest('.learning-task-group');
+  const group=target?.closest('.task-group'),source=row.closest('.task-group');
   if(group&&source&&group!==source){void changeLearningTask({action:'move_group',id,group_id:group.dataset.groupId||null});return}
   if(index>=0&&to>=0&&index!==to)void moveLearningTask(order,index,to-index,5);
  };
@@ -320,7 +320,7 @@ function dismissTaskUndo(){
  const undo=$('#learningTaskUndo');
  if(!undo)return;
  clearTimeout(undo.timer);
- if(undo===document.activeElement)$('#learningTaskList .learning-task-completed>summary')?.focus({preventScroll:true});
+ if(undo===document.activeElement)$('#learningTaskList .task-completed>summary')?.focus({preventScroll:true});
  undo.parentElement.classList.remove('show');undo.remove();
 }
 function offerTaskUndo(id,deleted=false){
@@ -328,8 +328,8 @@ function offerTaskUndo(id,deleted=false){
   if(learningTaskBusy||!undo.isConnected||!$('#learningTasks').getClientRects().length)return;
   undo.disabled=true;
   if(!await changeLearningTask({action:deleted?'restore':'reopen',id})){undo.disabled=false;return}
-  const row=learningTaskEditButton(id)?.closest('.learning-task-row');
-  const more=row?.closest('details.learning-task-overflow');
+  const row=learningTaskEditButton(id)?.closest('.task-row');
+  const more=row?.closest('details.task-overflow');
   if(more)more.open=true;
   row?.querySelector('input')?.focus({preventScroll:true});
  });
@@ -352,7 +352,7 @@ async function changeLearningTask(data){
  }catch(e){if(current())status.textContent=e.message;return false}finally{learningTaskBusy=false;taskReadVersion++}
 }
 $('#learningTaskNewGroup').onclick=()=>openTaskGroupEditor();
-$('#learningTaskFilter').onchange=async()=>{const draft=$('#learningTaskList .learning-task-edit');if(draft&&!await draft.commit()){ $('#learningTaskFilter').value='all';return }paintLearningTasks($('#learningTaskList').taskItems||[])};
+$('#learningTaskFilter').onchange=async()=>{const draft=$('#learningTaskList .task-edit');if(draft&&!await draft.commit()){ $('#learningTaskFilter').value='all';return }paintLearningTasks($('#learningTaskList').taskItems||[])};
 function taskSortKey(){return 'blissful-task-sort:'+qaIdentity()}
 function restoreTaskSort(){let auto=false;try{auto=localStorage.getItem(taskSortKey())==='auto'}catch{}$('#learningTaskSort').setAttribute('aria-pressed',String(auto))}
 $('#learningTaskSort').onclick=()=>{
@@ -583,7 +583,7 @@ async function refreshLearningOverview(){
 // Returning to Overview updates the figures without clearing an unfinished task.
 async function refreshLearningProgress(){
  dismissTaskUndo();
- for(const group of document.querySelectorAll('#learningTaskList :is(.learning-task-completed,.learning-task-expired,.learning-task-overflow)'))group.open=false;
+ for(const group of document.querySelectorAll('#learningTaskList :is(.task-completed,.task-expired,.task-overflow)'))group.open=false;
  if(!progressSnapshot||!canUseVocabulary()||local)return;
  const seq=learningOverviewSequence,identity=qaIdentity(),taskVersion=taskReadVersion;
  const current=()=>seq===learningOverviewSequence&&identity===qaIdentity()&&currentStudioView==='myLessons'&&!!progressSnapshot;

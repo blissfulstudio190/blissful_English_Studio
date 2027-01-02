@@ -50,14 +50,14 @@
  #studentProgress .learning-dashboard-grid,#studentProgress .learning-dashboard-side{gap:var(--workspace-card-gap)}
  #studentProgress .garden-card{padding:var(--workspace-card-padding)}
  #studentProgress #learningGoalActions{min-height:0;padding:0}
- #studentProgress .learning-task-row{display:grid;grid-template-columns:minmax(0,1fr) auto;padding-inline:8px;gap:2px}
- #studentProgress .learning-task-row .learning-task-label{width:100%;grid-template-columns:18px minmax(0,1fr)}
- #studentProgress .learning-task-label .learning-task-deadline{grid-column:2;white-space:normal}
- #studentProgress .learning-task-label span{overflow-wrap:anywhere}
- #studentProgress .learning-task-row .learning-task-actions{grid-column:1/-1;justify-self:end}
- #studentProgress .learning-task-label:not(:has(+.learning-task-moves)){grid-column:1/-1}
- #learningTasks .learning-task-moves{display:flex;flex:none;align-self:start}
- #learningTasks .learning-task-moves>button:disabled{opacity:.35;cursor:default}
+ #studentProgress .task-row{display:grid;grid-template-columns:minmax(0,1fr) auto;padding-inline:8px;gap:2px}
+ #studentProgress .task-row .task-label{width:100%;grid-template-columns:18px minmax(0,1fr)}
+ #studentProgress .task-label .task-deadline{grid-column:2;white-space:normal}
+ #studentProgress .task-label span{overflow-wrap:anywhere}
+ #studentProgress .task-row .task-actions{grid-column:1/-1;justify-self:end}
+ #studentProgress .task-label:not(:has(+.task-moves)){grid-column:1/-1}
+ #learningTasks .task-moves{display:flex;flex:none;align-self:start}
+ #learningTasks .task-moves>button:disabled{opacity:.35;cursor:default}
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
  /* Without a lesson, booking stands at the right of the title and its message, in one short card. */
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) #progressNext{display:contents}
