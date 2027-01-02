@@ -2726,6 +2726,8 @@ class BrowserDiary(unittest.TestCase):
                     settings.locator(':scope > summary').click()
                     # Explicit selection uses the same panel with the correct offset.
                     page.evaluate("""()=>{const words=document.querySelectorAll('#readerPaper span[data-offset]'),r=document.createRange();r.setStart(words[2].firstChild,0);r.setEnd(words[3].firstChild,4);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new Event('selectionchange'))}""")
+                    expect(page.locator('#readerSelectionActions')).to_be_hidden()
+                    page.locator('.reader-mobile-tools > summary').click()
                     page.locator('#readerSelectionShadow').click()
                     expect(panel).to_be_visible()
                     self.assertEqual(page.evaluate("Array.from(CSS.highlights.get('studio-reading-active'))[0].startContainer.parentElement.dataset.offset"),'11')
