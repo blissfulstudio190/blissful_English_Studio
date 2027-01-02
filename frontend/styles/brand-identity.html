@@ -46,7 +46,7 @@ body[data-studio-session-role=teacher]>header #studioHeaderNav #adminCalendarNav
  }
  #dailyNav{--place-hint:"콘텐츠"}#favbreadNav{--place-hint:"일기"}#neighborsNav{--place-hint:"정원"}
 }
-#studentNav[data-service]{--menu-tint:var(--brand-tint)!important;--menu-tint-ink:var(--brand-ink)!important}
+:is(#studentNav,[data-overflow-source=studentNav],[data-place=learning],.learning-page-title-icon){--menu-tint:#e9e1f3;--menu-tint-ink:#563579}
 /* Treedays has the gardens only (owner decision, December 31, 2026). */
 #neighborsPage>.treedays-tabs{display:flex;gap:8px;margin:0 0 10px}
 #neighborsPage>.treedays-tabs>button{flex:0 1 auto;width:auto!important;min-width:96px;min-height:44px;margin:0;padding:6px 14px;border:1px solid #cfe0cd;border-radius:10px;background:#fff;color:var(--brand-ink);font-size:15px;line-height:1.3;box-shadow:none}

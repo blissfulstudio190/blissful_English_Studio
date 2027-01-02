@@ -730,13 +730,18 @@ class StudioStructure(unittest.TestCase):
             self.assertIn(f'src="/static/{name}-logo.svg"', button)
             self.assertNotIn('<svg', button)
             self.assertNotIn(f'{name}-wordmark', page)
-        # The bottom menu's marks are the same drawings without the coloured tile.
+        # The legacy bare marks are still valid assets; navigation now uses the complete logo tiles.
         for name in ('toofish', 'treedays', 'favbread'):
             logo, mark = ((ROOT / f'static/{name}-{kind}.svg').read_text() for kind in ('logo', 'mark'))
             tile = re.search(r'<rect [^>]*fill="(#\w+)"', logo).group(1)
             self.assertNotIn(tile, mark)
             drawing = [part for part in re.findall(r'<(?:path|circle|rect)[^>]*>', logo) if f'fill="{tile}"' not in part]
             self.assertEqual(re.findall(r'<(?:path|circle|rect)[^>]*>', mark), drawing)
+        from studio_first_view import member_frame
+        frame = member_frame('<header></header>', 'dailyBeatitudes', 'content')
+        for name in ('toofish', 'treedays', 'favbread'):
+            self.assertIn(f'/static/{name}-logo.svg', frame)
+        self.assertNotIn('-mark.svg', frame)
         # All five loaves are orange, in a brown basket (owner request, December 30, 2026).
         basket = (ROOT / 'static/favbread-logo.svg').read_text()
         self.assertEqual((basket.count('stroke="#e08b5f"'), basket.count('stroke="#7a4a26"')), (5, 1))
