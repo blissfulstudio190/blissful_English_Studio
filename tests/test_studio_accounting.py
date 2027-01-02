@@ -496,3 +496,18 @@ class GeneralLedgerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'reconciled to zero'):
             gl.close(self.c,dict(month='2026-11',revision=report['revision'],review_token=report['review_token'],
                 checks=dict.fromkeys(CLOSE_CHECKS,True),confirmed=True,reason='Reviewed'),self.now)
+
+    def test_gl_lock_flags_and_opportunistic_sync(self):
+        import studio_accounting_gl as gl
+        from studio_accounting_gl_store import mark_period_locks
+        from studio_accounting_gl_routes import sync_if_due
+        from studio_accounting_closing import CLOSE_CHECKS
+        self.purchase()
+        self.assertTrue(sync_if_due(self.c,self.now)['skipped'])
+        gl.sync(self.c,self.now)
+        self.assertTrue(sync_if_due(self.c,self.now)['skipped'])
+        report=gl.month_report(self.c,'2026-11',self.now)
+        gl.close(self.c,dict(month='2026-11',revision=report['revision'],review_token=report['review_token'],
+            checks=dict.fromkeys(CLOSE_CHECKS,True),confirmed=True,reason='Verified'),self.now)
+        raw=a.snapshot(self.c,'2026-11-01','2026-12-31',self.now)
+        self.assertTrue(mark_period_locks(self.c,raw)['payments'][0]['locked'])

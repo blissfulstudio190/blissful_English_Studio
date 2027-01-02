@@ -3,6 +3,14 @@ import sqlite3
 from flask import jsonify, request
 from studio_http import private_json
 import studio_accounting_gl as gl
+import studio_accounting_gl_store as store
+
+
+def sync_if_due(c,current):
+    last=gl.sync_status(c)['last_sync']
+    if last is None or current.timestamp()-last<300:
+        return dict(posted=0,revision=store.revision(c),skipped=True)
+    return gl.sync(c,current)
 
 
 def register(app, *, connect, auth, error, body, now):
@@ -27,8 +35,8 @@ def register(app, *, connect, auth, error, body, now):
             data=body()
             with connect() as c:
                 c.execute('BEGIN IMMEDIATE')
-                if action=='sync':
-                    result=gl.sync(c,current)
+                if action in ('sync','auto-sync'):
+                    result=sync_if_due(c,current) if action=='auto-sync' else gl.sync(c,current)
                 elif action=='manual':
                     result=dict(id=gl.manual(c,data,current))
                 elif action=='reverse':

@@ -56,6 +56,7 @@ function acctRemovalButton(id,action,confirmation,noun,description=null,owner=''
  if(description!==null)b.setAttribute('aria-label','Delete entry: '+description);return b;
 }
 function acctDeleteButton(r,recurring=false){
+ if(r.locked)return make('span','tiny','Closed · read only');
  return acctRemovalButton(r.id,'void',recurring?'Delete this recurring expense entry? Future repeats will be disabled; previously repeated expenses remain. The original record is retained for audit.':'Delete this entry? It will be removed from active accounting totals. The original record is retained for audit. Member payments and lesson passes are not changed.','Entry',r.description,r.student_id);
 }
 function acctReceipts(entry){
@@ -65,6 +66,7 @@ function acctEntryRow(r){
  const row=acctRow(r.day+' · '+r.description,(r.student_name?r.student_name+' · ':'')+r.category+' · '+acctMethodName(r.method)+(r.vat===null?' · VAT not entered':' · VAT '+fmt(r.vat))+(r.kind==='settlement'?' · Fee '+fmt(r.fees):r.fee_estimate?' · Card fee '+fmt(r.fee_estimate):''),fmt(manualEntryAmount(r)));
  if(r.voided!=null){row.firstElementChild.append(make('p','tiny',r.void_reason==='superseded'?'Replaced · audit record':'Deleted · audit record'));return row}
  if(r.reference||r.receipt_name){const details=make('details','acct-note');details.append(make('summary','','Details'));if(r.reference)details.append(make('p','tiny',r.reference));for(const [index,file] of acctReceipts(r).entries()){const link=make('a','secondary',index?'Receipt '+(index+1):'Receipt');link.title=file.name;link.href='/api/admin/accounting/receipt/'+encodeURIComponent(r.id)+(file.id?'?file='+file.id:'');link.setAttribute('download','');details.append(link)}row.firstElementChild.append(details)}
+ if(r.locked){row.append(make('span','tiny','Closed · correction in Journal'));return row}
  row.classList.add('acct-editable-row');const actions=make('div','acct-entry-actions');actions.append(button('Edit','secondary',()=>acctOpen(r.kind,r,r.student_id)),acctDeleteButton(r,!!r.recurring));row.append(actions);return row;
 }
 // Both editors are shared by the student detail screen and the general ledger.
@@ -111,7 +113,7 @@ function showAccountingEditor(form,context,readEntry){
  };
  showStudioViewDialog(dialog);
 }
-function acctPaymentActions(p){return [button('Edit','secondary',()=>openAcctCorrection(p)),acctDeletePaymentButton(p)]}
+function acctPaymentActions(p){if(p.locked)return [make('span','tiny','Closed · correction in Journal')];return [button('Edit','secondary',()=>openAcctCorrection(p)),acctDeletePaymentButton(p)]}
 function acctPaymentRow(p,excluded=false){
  const row=acctRow(p.name||'Member',p.day+' · '+(p.kind==='refund'?'Refund':'Pass payment')+' · '+p.method+(p.adjusted?' · Adjusted':'')+(p.paid_out?' · Paid out':p.fee_estimate>0?' · Fee est. '+fmt(p.fee_estimate):'')+(excluded?' · Deleted':''),fmt(p.amount));row.classList.add('acct-editable-row','acct-transaction-record');
  if(p.adjusted){row.firstElementChild.append(make('p','tiny','Original: '+p.original_day+' · '+fmt(p.original_amount)));if(p.reason)row.firstElementChild.append(make('p','tiny',p.reason))}

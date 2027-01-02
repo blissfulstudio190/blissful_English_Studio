@@ -109,3 +109,13 @@ def reverse(c, row, day, memo, current):
 
 def revision(c):
     return c.execute('SELECT COALESCE(MAX(id),0) FROM accounting_gl_journal').fetchone()[0]
+
+
+def mark_period_locks(c,report):
+    through=closed_through(c)
+    report['closed_through']=through
+    for group in ('payments','excluded_payments','entries','templates'):
+        for row in report.get(group,[]):
+            row['locked']=bool(through and any(day[:7]<=through for day in
+                (row['day'],row.get('original_day',row['day']))))
+    return report

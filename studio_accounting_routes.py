@@ -145,6 +145,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
                 report['exceptions']=accounting.control_exceptions(c,current)
                 report['monthly_closes'] = accounting.monthly_closes(c, start[:7]) if monthly else []
                 report.setdefault('comparison', None)
+                gl_store.mark_period_locks(c,report)
             return private_json(report)
         except (ValueError,TypeError): return error('Invalid accounting period.',400)
 
@@ -167,7 +168,7 @@ def register_accounting_routes(app, *, connect, auth, error, body, now):
         with connect() as c:
             if not c.execute('SELECT 1 FROM students WHERE id=?',(owner,)).fetchone(): return error('Member not found.',404)
             c.execute('BEGIN')
-            return jsonify(accounting.student_transactions(c,owner,now()))
+            return jsonify(gl_store.mark_period_locks(c,accounting.student_transactions(c,owner,now())))
 
     @app.post('/api/admin/accounting/entry')
     def admin_accounting_entry():

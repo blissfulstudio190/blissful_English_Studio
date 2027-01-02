@@ -29,7 +29,7 @@ function glClear(){
  $('#glManualForm').reset();$('#glCloseForm').reset();$('#glManual').open=false;
  $('#glExport').disabled=true;$('#glClose').disabled=true;
 }
-async function glLoad(){
+async function glLoad(refresh=true){
  if(!glContext())return;
  const seq=++glSequence;glReport=null;$('#glExport').disabled=true;$('#glClose').disabled=true;
  glNotice('Loading general ledger…');
@@ -37,6 +37,7 @@ async function glLoad(){
   const report=await api('admin/accounting/journal?month='+encodeURIComponent($('#accountingMonth').value));
   if(seq!==glSequence||!glContext())return;
   glReport=report;glPaint(report);glNotice('');
+  if(refresh&&report.status==='open'&&report.last_sync&&Date.now()/1000-report.last_sync>=300&&!glBusy)await glWrite('auto-sync',{});
  }catch(e){if(seq===glSequence&&glContext())glNotice(e.message,true)}
 }
 function glPaint(report){
@@ -75,7 +76,7 @@ async function glWrite(action,data){
  glBusy=true;const identity=qaIdentity();let completed=false;
  try{
   await api('admin/accounting/journal/'+action,data);completed=true;
-  if(identity===qaIdentity()&&glContext()){await glLoad();glNotice(action==='close'?'Month locked.':'Journal saved.')}
+  if(identity===qaIdentity()&&glContext()){await glLoad(false);glNotice(action==='close'?'Month locked.':action==='auto-sync'?'Journal up to date.':'Journal saved.')}
  }catch(e){if(identity===qaIdentity()&&glContext())glNotice(e.message,true)}
  finally{glBusy=false}
  return completed;
