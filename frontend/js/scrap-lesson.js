@@ -649,7 +649,9 @@ function openScrapLesson(r,{page=null}={}){
     const box=make('div','scrap-lesson-reflect'),field=make('textarea'),key='original-writing:'+cut.id;
     box.append(make('h3','','Original Writing'),make('p','scrap-lesson-ask',cut.meaning));field.value=drafts.get(key)||'';field.rows=4;field.maxLength=1500;field.setAttribute('aria-label','원문 영작');field.oninput=()=>drafts.set(key,field.value);box.append(field);
     attachContentFeedback(box,field,key+':'+level,cut.meaning,cut.text,'',false,'translation');content.append(box);
-   }return;
+   }
+   // Only matched glossary entries may supply drills while the bank is pending.
+   if(level==='hard'||!scrapTextParts(cut.text,cut.words||[]).some(part=>part.word))return;
   }
   if(level==='hard'){reflection(cut);return}
   if(!generated){
