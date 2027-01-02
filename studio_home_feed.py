@@ -247,5 +247,7 @@ def register_routes(app):
                 return context.error('잠시 후 다시 시도해 주세요.', 503)
             except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
                 return context.error('이미지를 찾을 수 없습니다.', 404)
-        # studio_response_policy keeps it out of shared caches.
-        return Response(small, mimetype='image/webp')
+        # Revalidation follows the publication check, even on a warm derivative.
+        response = Response(small, mimetype='image/webp')
+        response.set_etag(hashlib.sha256(small).hexdigest())
+        return response.make_conditional(request)

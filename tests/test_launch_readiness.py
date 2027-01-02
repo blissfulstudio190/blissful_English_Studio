@@ -3241,6 +3241,35 @@ class LaunchReadiness(unittest.TestCase):
         finally:
             with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
 
+    def test_task_weekly_repeat_idempotency_and_delete_undo(self):
+        from studio_learning_tasks import learning_tasks, apply_task_change
+        path='/api/learning/tasks'
+        member=self.member(); other=self.member('student_b')
+        data=dict(action='add', text='Weekly task', repeat_days=[0,2],
+                  request_id='synthetic-task-retry-123')
+        result=self.post(member,path,data)
+        self.assertEqual(result.status_code,200,result.json)
+        ident=next(x['id'] for x in result.json['items'] if x['text']=='Weekly task')
+        try:
+            retry=self.post(member,path,data)
+            self.assertEqual([x['id'] for x in retry.json['items'] if x['text']=='Weekly task'],[ident])
+            with self.studio.db() as c:
+                apply_task_change(c,'student_a',dict(action='check',id=ident,done=True),'2027-01-04')
+                self.assertTrue(next(x for x in learning_tasks(c,'student_a','2027-01-05') if x['id']==ident)['done'])
+                self.assertFalse(next(x for x in learning_tasks(c,'student_a','2027-01-06') if x['id']==ident)['done'])
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident,undoable=True)).status_code,200)
+            self.assertNotIn(ident,[x['id'] for x in member.get(path).json['items']])
+            self.assertEqual(self.post(other,path,dict(action='restore',id=ident)).status_code,404)
+            restored=self.post(member,path,dict(action='restore',id=ident))
+            self.assertEqual(restored.status_code,200,restored.json)
+            self.assertEqual(next(x for x in restored.json['items'] if x['id']==ident)['repeat_days'],[0,2])
+            self.assertEqual(self.post(member,path,dict(action='delete',id=ident,undoable=True)).status_code,200)
+            with self.studio.db() as c:
+                c.execute("UPDATE studio_items SET payload=json_set(payload,'$.delete_until',1) WHERE id=?",(ident,))
+            self.assertEqual(self.post(member,path,dict(action='restore',id=ident)).status_code,404)
+        finally:
+            with self.studio.db() as c: c.execute('DELETE FROM studio_items WHERE id=?',(ident,))
+
     def test_task_deadlines_archive_without_completion(self):
         from datetime import timedelta
         path='/api/learning/tasks'
@@ -7816,6 +7845,27 @@ class LaunchReadiness(unittest.TestCase):
             with s.db() as c:
                 c.execute('DELETE FROM studio_items WHERE id IN (?,?,?)', tuple(refs.values()))
                 c.execute("DELETE FROM reader_library WHERE filename='handout.txt'")
+
+    def test_public_post_references_use_the_same_reader_visibility_rules(self):
+        s = self.studio
+        attachment = {'name': 'public-post-reference.txt', 'data': base64.b64encode(b'Synthetic public post.').decode()}
+        ids = ('reader-public-post', 'reader-private-post')
+        with s.db() as c:
+            for ident, published in zip(ids, (True, False)):
+                s.studio_save(c, 'daily_marketing', 'public_marketing',
+                              {'title': 'Synthetic', 'published': published, 'attachment': attachment}, ident)
+        try:
+            member, teacher, guest = self.member(), self.teacher(), s.app.test_client()
+            for client, role, ident, allowed in ((member, 'student', ids[0], True), (member, 'student', ids[1], False),
+                                                  (teacher, 'admin', ids[1], True)):
+                with self.subTest(role=role, ident=ident):
+                    opened = self.post(client, f'/api/{role}/reader/document', dict(source={'daily_id': ident}, save=True))
+                    self.assertEqual(opened.status_code, 200 if allowed else 404, opened.json)
+            self.assertEqual(self.post(guest, '/api/student/reader/document', dict(source={'daily_id': ids[0]})).status_code, 403)
+        finally:
+            with s.db() as c:
+                c.execute('DELETE FROM studio_items WHERE id IN (?,?)', ids)
+                c.execute("DELETE FROM reader_library WHERE filename='public-post-reference.txt'")
 
     def test_a_document_opens_with_its_first_page_but_never_waits_for_recognition(self):
         import studio_reader_layouts as layouts

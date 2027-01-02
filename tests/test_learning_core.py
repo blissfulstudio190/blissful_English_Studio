@@ -396,5 +396,34 @@ class SpeakingFeedbackTests(unittest.TestCase):
             self.assertEqual(round(paid.PRONUNCIATION_SECOND * 3600 / paid.NANO, 2), 1.3)
 
 
+class TaskRecurrenceContracts(unittest.TestCase):
+    def test_weekly_cycle_resets_on_each_selected_day(self):
+        from studio_learning_task_settings import update_task_settings, recurrence_start
+        item = {'category':'read', 'done':True, 'completion_day':'2026-12-28'}
+        update_task_settings(item, {'repeat_daily':False, 'repeat_days':[2,0]})
+        self.assertEqual(item['repeat_days'], [0,2])
+        self.assertEqual(item['category'], 'read')
+        self.assertFalse(item['done'])
+        self.assertEqual(recurrence_start(item, '2027-01-03'), '2026-12-30')
+        self.assertEqual(recurrence_start(item, '2027-01-04'), '2027-01-04')
+        self.assertEqual(recurrence_start(item, '2027-01-06'), '2027-01-06')
+        update_task_settings(item, {'repeat_daily':True})
+        self.assertEqual(item['repeat_days'], [])
+        self.assertEqual(recurrence_start(item, '2027-01-04'), '2027-01-04')
+
+    def test_validation_preserves_homework_and_old_categories(self):
+        from studio_learning_task_settings import update_task_settings
+        for invalid in ([0,0], [7], [True], '1', [1,2,3,4,5,6,7,0]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                update_task_settings({}, {'repeat_days':invalid})
+        for item in ({'note_id':'one'}, {'deadline':'2027-01-04'}):
+            with self.assertRaises(ValueError):
+                update_task_settings(item, {'repeat_days':[0]})
+        original = {'category':'write','repeat_daily':True,'done':True,'completion_day':'2027-01-02'}
+        update_task_settings(original, {})
+        self.assertTrue(original['done'])
+        self.assertEqual(original['category'],'write')
+
+
 if __name__ == '__main__':
     unittest.main()

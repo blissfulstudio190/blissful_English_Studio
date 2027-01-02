@@ -8478,6 +8478,68 @@ class ResponsiveStudyLayout(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_task_settings_weekly_sort_and_drag(self):
+        learning = (ROOT / 'frontend/pages/student-learning.html').read_text()
+        section = re.search(r'<section class="learning-overview-section" id="learningTasks" hidden>.*?</section>',
+                            learning, re.S).group(0)
+        section = section.replace('<!-- STUDIO_INCLUDE:frontend/shared/task-repeat-options.html -->',
+                                  (ROOT / 'frontend/shared/task-repeat-options.html').read_text())
+        source = (ROOT / 'static/index.html').read_text()
+        styles = ''.join((ROOT / path).read_text() for path in re.findall(
+            r'STUDIO_INCLUDE:(frontend/styles/[^ ]+)', source))
+        tools = learning_tools_source()
+        renderer = tools[tools.index('function paintLearningTasks('):tools.index('async function changeLearningTask(')]
+        setup = tools[tools.index('function taskSortKey('):tools.index('async function refreshTaskSnapshot(')]
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.webkit):
+                browser = engine.launch(headless=True)
+                try:
+                    page=browser.new_page(viewport={'width':390,'height':844})
+                    page.set_content(styles+'<main class="wrap">'+section+'</main>')
+                    page.add_script_tag(content="""
+                        const $=selector=>document.querySelector(selector),today=()=>new Date(Date.now()+9*3600000).toISOString().slice(0,10),qaIdentity=()=> 'synthetic';
+                        let learningTaskBusy=false,taskRequestDraft=null,calls=[],tasks=[
+                            {id:'first',text:'Manual first',position:0},{id:'due',text:'Due today',position:1,deadline:today()},
+                            {id:'urgent',text:'Urgent task',position:2,urgent:true}];
+                        async function changeLearningTask(data){
+                            calls.push(data);
+                            if(data.action==='reorder')data.ids.forEach((id,position)=>tasks.find(t=>t.id===id).position=position);
+                            paintLearningTasks(tasks);return true;
+                        }
+                        """+UI_CONTROLS+renderer+setup+journal_dropdown_script()+"""
+                        bindStudioDropdown($('#learningTaskDeadlineControl'),$('.learning-task-deadline-picker'));
+                        paintLearningTasks(tasks);
+                    """)
+                    expect(page.locator('#learningTaskCategory')).to_have_count(0)
+                    page.locator('#learningTaskDeadlineControl>summary').click()
+                    page.locator('#learningTaskTomorrow').click()
+                    expect(page.locator('#learningTaskDeadline')).to_have_value(page.evaluate('new Date(Date.parse(today())+86400000).toISOString().slice(0,10)'))
+                    page.locator('#learningTaskRepeat').select_option('weekly')
+                    expect(page.locator('#learningTaskDeadline')).to_be_disabled()
+                    expect(page.locator('#learningTaskDays')).to_be_visible()
+                    expect(page.locator('#learningTaskDays input:checked')).to_have_count(1)
+                    for width,height in ((320,740),(390,844),(844,390),(1280,800)):
+                        page.set_viewport_size({'width':width,'height':height})
+                        expect(page.locator('#learningTaskDays')).to_be_visible()
+                        self.assertTrue(page.locator('#learningTaskDays').evaluate('e=>e.scrollWidth<=e.clientWidth+2'))
+                    page.locator('#learningTaskDeadlineControl>summary').click()
+                    page.locator('#learningTaskSort').click()
+                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','due')
+                    expect(page.locator('.learning-task-moves')).to_have_count(0)
+                    page.locator('#learningTaskSort').click()
+                    expect(page.locator('.learning-task-row').first).to_have_attribute('data-task-id','first')
+                    # Dispatch a native drag with a DataTransfer; pointer/touch uses the same reorder action.
+                    page.evaluate("""() => {
+                        const source=document.querySelector('[data-task-id="first"] .learning-task-moves');
+                        const target=document.querySelector('[data-task-id="urgent"]');
+                        const dataTransfer=new DataTransfer();
+                        source.dispatchEvent(new DragEvent('dragstart',{dataTransfer,bubbles:true}));
+                        target.dispatchEvent(new DragEvent('drop',{dataTransfer,bubbles:true,cancelable:true}));
+                    }""")
+                    expect(page.locator('.learning-task-row').last).to_have_attribute('data-task-id','first')
+                finally:
+                    browser.close()
+
     def test_learning_task_text_is_edited_in_place(self):
         source = (ROOT / 'static/index.html').read_text()
         styles = ''.join((ROOT / path).read_text() for path in re.findall(

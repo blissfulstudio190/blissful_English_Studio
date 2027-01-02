@@ -147,15 +147,25 @@ function scrapQuestions(cuts,saved=[],level='normal',quiz=null){
 // A cover often has a title and no words. Its level buttons would change nothing.
 const scrapHasQuiz=(cuts,quiz)=>scrapLevels.some(([level])=>scrapQuestions(cuts,[],level,quiz).length);
 // Keep a whole post, or find it kept already, and start its lesson. `control` is locked meanwhile, so it is kept once.
-async function studyWholePost(postId,control){
+async function studyWholePost(postId,control,page=null){
  const owner=student?.id;if(control.disabled||!canUseVocabulary())return;
  control.disabled=true;
  try{
   await api('studio/action',{action:'daily_scrap_add',post_id:postId});
   if(student?.id!==owner)return;
-  const post=dailyRows.find(p=>p.id===postId);if(post)post.scrapped=true;
+  const post=dailyRows.find(p=>p.id===postId);
+  if(post&&!post.scrapped){
+   post.scrapped=true;
+   // Update just the saved PDF. Rebuilding the feed resets active slides and playback.
+   const card=[...$('#dailyPosts').children].find(el=>el.dataset.postId===postId);
+   const actions=card?.querySelector(':scope.has-pdf-cover > .daily-actions');
+   if(actions&&!actions.querySelector('.post-thanks-button')){
+    const thanks=postThanksControl(post,true);
+    if(thanks){actions.querySelector('.thanks-count')?.remove();actions.append(thanks)}
+   }
+  }
   $('#studioToast')?.classList.remove('show');
-  await openKeptScrap(r=>r.post_id==='daily:'+postId);
+  await openKeptScrap(r=>r.post_id==='daily:'+postId,{page});
  }catch(e){if(student?.id===owner)studioProblem(e.message)}
  finally{control.disabled=false}
 }
@@ -257,8 +267,10 @@ function scrapBlanksView(cut,level,solved,missed=()=>{}){
  };
  show();return [holder];
 }
-function openScrapLesson(r){
- const cuts=scrapLessonCuts(r);
+function openScrapLesson(r,{page=null}={}){
+ const focusedPage=Number.isInteger(page),cuts=scrapLessonCuts(r).filter(cut=>!focusedPage||cut.page===page);
+ // A targeted page practice uses the same quiz and vocabulary actions, without overwriting whole-book progress.
+ if(focusedPage)r={...r,lesson:null};
  if(!cuts.length||!canUseVocabulary()||!studioLearningInteractive())return;
  const owner=student.id,epoch=learningOpen(r.title,'scrap-lesson'),current=()=>epoch===learningEpoch&&student?.id===owner&&canUseVocabulary();
  // A lesson goes on at its own level; a new one starts at the level chosen last on this device.
@@ -317,7 +329,7 @@ function openScrapLesson(r){
  }
  // Kept with the scrap, so another device goes on from the same place. A finished lesson stays finished.
  function remember(){
-  if(quickReturn!==null)return;
+  if(focusedPage||quickReturn!==null)return;
   const done=at===steps.length;
   if(steps!==whole&&!done||r.lesson?.done&&!done||!at)return;
   const lesson={step:done?whole.length:at,total:whole.length,done,level,missed:[...new Set([...missedWords().map(q=>q.word.expression),...guidedMissed])].slice(0,120),...(done?{}:{at:scrapLessonSteps(cuts,questions)[at]})};
@@ -496,13 +508,13 @@ function scrapSlideCard(entry,r,detail,{save,remove}){
  entry.append(editor,detail);
 }
 // The practice of something already kept, wherever its button stands.
-async function openKeptScrap(match){
+async function openKeptScrap(match,options={}){
  const owner=student?.id;
  try{
   await loadVocabulary();
   if(student?.id!==owner)return;
   const kept=scrapItems.find(match);
-  if(kept)openScrapLesson(kept);else centerNotice('스크랩에서 찾을 수 없어요. 페이지를 새로고침해 주세요.');
+  if(kept)openScrapLesson(kept,options);else centerNotice('스크랩에서 찾을 수 없어요. 페이지를 새로고침해 주세요.');
  }catch(e){studioProblem(e.message)}
 }
 // Right after a scrap is kept, its practice is one tap away.

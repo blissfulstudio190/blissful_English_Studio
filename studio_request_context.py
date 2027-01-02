@@ -12,7 +12,7 @@ import studio_mock_guests as mock_guests
 import studio_settings as settings
 from studio_notification_state import NOTIFICATION_KINDS
 from studio_schedule import available_slots, occupied_intervals
-from studio_security import english_display_name
+from studio_security import english_display_name, rate_limited
 from studio_sessions import REMEMBER_SECONDS
 
 
@@ -26,10 +26,7 @@ def in_review_scope():
 
 
 def throttled(kind,limit=12):
-    q=settings.ATTEMPTS[(kind,request.remote_addr)]; t=time.monotonic()
-    while q and q[0]<t-300: q.popleft()
-    if len(q)>=limit: return True
-    q.append(t); return False
+    return rate_limited(settings.ATTEMPTS, (kind, request.remote_addr), limit, clock=time.monotonic)
 
 
 def board_public_id(ident):
