@@ -18,14 +18,14 @@ PUBLIC = {
 }
 MEMBER = {
     'booking': 'student', 'my-lessons': 'myLessons', 'passes': 'passes', 'profile': 'profile',
-    'materials': 'studentMaterialsPage', 'following': 'favbreadPage',
+    'materials': 'studentMaterialsPage', 'shadow-practice': 'shadowPracticePage', 'following': 'favbreadPage',
     # The journal is built by its script. The cart and the chosen lesson are kept in the browser.
     'my-journal': WAIT, 'order': WAIT, 'cart': WAIT, 'order-received': WAIT, 'lesson-note': WAIT, 'homework': WAIT, 'reader': WAIT,
 }
 TEACHER = {
     'admin': 'teacher', 'students': 'extras', 'teacher-lesson-notes': 'teacherNotesPage', 'teacher-note': 'teacherNotesPage',
     'teacher-lesson-materials': 'teacherLibraryPage', 'teacher-material': 'teacherLibraryPage', 'teacher-profile': 'teacherProfile',
-    'teacher-messages': 'teacherMessagesPage', 'accounting': 'accountingPage', 'reader': WAIT, 'my-journal': WAIT,
+    'teacher-messages': 'teacherMessagesPage', 'accounting': 'accountingPage', 'shadow-practice': 'shadowPracticePage', 'reader': WAIT, 'my-journal': WAIT,
 }
 
 
@@ -56,6 +56,7 @@ def first_view(route, role, *, gardens, trial=False):
 SERVICES = json.loads((Path(__file__).resolve().parent / 'frontend/shared/member-navigation.json').read_text(encoding='utf-8'))
 OWNERS = {
     'account': 'toofish', 'dailyBeatitudes': 'toofish', 'myLessons': 'learning', 'studentMaterialsPage': 'learning',
+    'shadowPracticePage': 'learning',
     'sevenBeatitudes': 'favbread', 'favbreadPage': 'favbread', 'neighborsPage': 'treedays', 'profile': 'profile',
 }
 LINES = {

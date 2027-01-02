@@ -13080,6 +13080,10 @@ class BrowserDiary(unittest.TestCase):
             expect(page.locator('#practiceItems article')).to_have_count(4)
             for text in passages.values():expect(page.locator('#practiceItems')).to_contain_text(text)
             self.capture(page,'practice-list')
+            # A reload opens the same page again.
+            page.reload(wait_until='domcontentloaded')
+            expect(page.locator('#practiceItems article')).to_have_count(4)
+            expect(page.locator('#account')).to_be_hidden()
 
     def test_the_number_beside_the_heart_lists_who_liked_an_entry(self):
         with self.shared_journal_people() as (studio,visit):
