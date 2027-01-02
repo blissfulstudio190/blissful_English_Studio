@@ -535,7 +535,6 @@ window.studioFriends=(()=>{
  }
  // The owner card keeps the existing growth artwork and the existing saved look.
  const looks=[['pot','화분'],['room','공간'],['sky','배경'],['bench','바닥'],['shelf','선반'],['lamp','전등']];
- const growthKorean={sprout:'새싹이 나기까지',leaves:'잎이 자라기까지',bud:'꽃봉오리가 맺히기까지',blossom:'꽃이 피기까지',fruit:'열매가 맺히기까지',seed:'씨앗이 맺히기까지',buried:'씨앗을 심기까지'};
  let growth;
  function releaseLooks(){if(typeof gardenDecorate!=='undefined')gardenDecorate.release()}
  function ownGarden(d,home,alive,done){
@@ -569,7 +568,7 @@ window.studioFriends=(()=>{
  function paintGrowth(){
   if(!growth?.isConnected||!mounted||!Number.isFinite(mounted.growth_points))return;
   const d=mounted,g=StudioGardenArt.growth(d.level,d.growth_points,d.master_count,d.locked_level,qaIdentity(),d.variety_order);
-  const head=make('div','garden-growth-head'),english=make('strong','',g.goal),korean=make('span','',growthKorean[g.target]||'');
+  const head=make('div','garden-growth-head'),english=make('strong','',g.goal),korean=make('span','',g.goalKorean);
   english.lang='en';korean.lang='ko';head.append(english,korean);
   growth.replaceChildren(head,gardenLeaves(g));growth.hidden=false;
  }
