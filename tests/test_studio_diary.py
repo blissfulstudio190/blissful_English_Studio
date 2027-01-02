@@ -42,7 +42,7 @@ class DiaryTests(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         # Existing quota tests exercise normal operation outside the introductory window.
-        normal=patch('studio_diary.learning_intro_active',return_value=False)
+        normal=patch('studio_writing_correction.learning_intro_active',return_value=False)
         normal.start()
         self.addCleanup(normal.stop)
 
@@ -70,6 +70,41 @@ class DiaryTests(unittest.TestCase):
         from PIL import Image
         data=BytesIO();Image.new('RGB',size,color).save(data,form)
         return self.client.post('/api/student/diary/photo',json=dict(image=base64.b64encode(data.getvalue()).decode()),headers={'X-Test-Member':owner} if owner else {})
+
+    def test_shared_writing_service_uses_explicit_ports_without_a_route(self):
+        # Use the real shared budget store without a Flask request context or a provider call.
+        import logging
+        from studio_diary_schema import ensure_diary_schema
+        from studio_writing_correction import WritingCorrectionService
+        from studio_diary_correction_store import correction_usage
+        service = WritingCorrectionService(self.db, ensure_diary_schema,
+                                           logging.getLogger('test.writing'),
+                                           lambda status=200, **data: (status, data))
+        today = '2026-12-15'
+        claims = {}
+        with patch('studio_writing_correction.urlopen') as send:
+            for key in (today, 'vocab:synthetic', 'note:synthetic'):
+                with self.db() as c:
+                    ensure_diary_schema(c)
+                    c.execute('BEGIN IMMEDIATE')
+                    token, error = service.reserve_correction(c, 'alice', key, today)
+                    self.assertIsNone(error)
+                    self.assertTrue(token)
+                    claims[key] = token
+            with self.db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                token, error = service.reserve_correction(c, 'alice', today, today)
+                self.assertIsNone(token)
+                self.assertEqual(error[0], 409)
+                c.rollback()
+                self.assertEqual(tuple(correction_usage(c, 'alice', today)), (3, 3, 0))
+            status, _ = service.correction_failure('alice', 'note:synthetic', today,
+                                                   claims['note:synthetic'], OSError('fixture'))
+            self.assertEqual(status, 502)
+            with self.db() as c:
+                self.assertEqual(tuple(correction_usage(c, 'alice', today)), (2, 2, 1))
+                self.assertEqual(c.execute('SELECT COUNT(*) FROM diary_correction_requests').fetchone()[0], 2)
+            send.assert_not_called()
 
     def test_stored_journal_photos_open_only_for_their_writer_and_readers_of_the_shared_version(self):
         self.assertEqual(self.photo(None).status_code,403)
@@ -383,7 +418,7 @@ class DiaryTests(unittest.TestCase):
         result = {'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'[필수 교정] has → have'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), \
-                patch('studio_diary.urlopen', return_value=BytesIO(json.dumps(result).encode())):
+                patch('studio_writing_correction.urlopen', return_value=BytesIO(json.dumps(result).encode())):
             self.assertEqual(self.post(action='correct', consent=True, manual_review=True,
                                        updated=draft['updated']).status_code, 200)
         row = self.get().json['items'][0]
@@ -934,7 +969,7 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(second.status_code, 409)
             raise OSError('offline')
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'fixture'}), \
-                patch('studio_diary.urlopen', side_effect=overlapping) as send:
+                patch('studio_writing_correction.urlopen', side_effect=overlapping) as send:
             self.assertEqual(self.post(action='correct', consent=True).status_code, 502)
             self.assertEqual(send.call_count, 1)
         with self.db() as c:
@@ -959,7 +994,7 @@ class DiaryTests(unittest.TestCase):
             return BytesIO(json.dumps(result).encode())
 
         with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
-                patch('studio_diary.urlopen', side_effect=edit_before_response) as send:
+                patch('studio_writing_correction.urlopen', side_effect=edit_before_response) as send:
             response = self.post(action='correct', consent=True)
         send.assert_called_once()
         self.assertEqual(response.status_code, 409)
@@ -984,7 +1019,7 @@ class DiaryTests(unittest.TestCase):
         self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
         with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
                 patch('studio_correction_stream.SEND_SECONDS', 0), \
-                patch('studio_diary.urlopen', side_effect=answer) as send:
+                patch('studio_writing_correction.urlopen', side_effect=answer) as send:
             response = self.post(action='correct', consent=True, stream=True)
             response.get_data()
         return response, send
@@ -1004,7 +1039,7 @@ class DiaryTests(unittest.TestCase):
     def test_live_correction_is_saved_when_the_writer_leaves(self):
         self.assertEqual(self.post(action='save', original='I has a book.').status_code, 200)
         with patch.dict(os.environ, {'DIARY_AI_APPROVED': '1', 'OPENAI_API_KEY': 'fixture'}), \
-                patch('studio_diary.urlopen', side_effect=lambda req, timeout: self.streamed()):
+                patch('studio_writing_correction.urlopen', side_effect=lambda req, timeout: self.streamed()):
             response = self.client.post('/api/student/diary', headers={'X-Test-Member': 'alice'}, buffered=False,
                                         json=dict(action='correct', consent=True, stream=True))
             next(iter(response.response))
@@ -1059,7 +1094,7 @@ class DiaryTests(unittest.TestCase):
             c.execute("UPDATE private_diary SET original=?,updated=? WHERE owner='alice' AND day=?",
                       ('A different draft.', '2026-12-15T12:01:00', item['day']))
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'fixture'}), \
-                patch('studio_diary.urlopen') as send:
+                patch('studio_writing_correction.urlopen') as send:
             self.assertTrue(self.get().json['ai_enabled'])
             response = self.post(action='correct', day=item['day'], entry_id=item['entry_id'],
                                  consent=True, updated=item['updated'])
@@ -1076,7 +1111,7 @@ class DiaryTests(unittest.TestCase):
             {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'I와 have를 사용해요.'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key',
                                      'OPENAI_PROOFREAD_MODEL':'configured-proofread-model'}):
-            with patch('studio_diary.urlopen', return_value=BytesIO(json.dumps(result).encode())) as send:
+            with patch('studio_writing_correction.urlopen', return_value=BytesIO(json.dumps(result).encode())) as send:
                 self.assertEqual(self.post(action='correct').status_code,403)
                 self.assertEqual(self.post(action='correct',consent=True).status_code,200)
                 self.assertEqual(self.post(action='correct',consent=True).status_code,200)
@@ -1099,7 +1134,7 @@ class DiaryTests(unittest.TestCase):
         self.post(action='save',original='A fresh entry.')
         with self.db() as c:
             c.execute("INSERT INTO diary_ai_usage VALUES('alice','2026-12-15',200)")
-        with patch('studio_diary.learning_intro_active',return_value=True), patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+        with patch('studio_writing_correction.learning_intro_active',return_value=True), patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_writing_correction.urlopen',return_value=BytesIO(json.dumps(result).encode())):
             self.assertEqual(self.post(action='correct',consent=True).status_code,200)
         with self.db() as c:
             self.assertEqual(c.execute("SELECT uses FROM diary_ai_usage WHERE owner='alice'").fetchone()[0],201)
@@ -1133,8 +1168,8 @@ class DiaryTests(unittest.TestCase):
             charge_openai(c,'2026-12-15',90000000000)
             c.commit()
         self.assertEqual(self.post(action='save',original='Hello there').status_code,200)
-        with patch('studio_diary.openai_allowed',wraps=__import__('studio_ai_budget').openai_allowed) as check, \
-             patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_diary.urlopen') as send:
+        with patch('studio_writing_correction.openai_allowed',wraps=__import__('studio_ai_budget').openai_allowed) as check, \
+             patch.dict(os.environ,{'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}), patch('studio_writing_correction.urlopen') as send:
             blocked=self.post(action='correct',consent=True)
         self.assertEqual((blocked.status_code,blocked.json['code']),(429,'openai_monthly_limit'))
         self.assertIn('다음 달',blocked.json['error'])
@@ -1145,7 +1180,7 @@ class DiaryTests(unittest.TestCase):
         result = {'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'Hello.','feedback':'OK'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
-            with patch('studio_diary.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
+            with patch('studio_writing_correction.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
                 for n in range(1,11):
                     day=f'2026-12-{n:02d}'
                     self.assertEqual(self.post(action='save',day=day,original=f'Hello {n}').status_code,200)
@@ -1158,7 +1193,7 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(self.post(action='correct',day='2026-12-01',consent=True).status_code,200)
                 self.assertEqual(send.call_count,10)
             self.post('bob',action='save',original='Hi')
-            with patch('studio_diary.urlopen',side_effect=OSError('offline')):
+            with patch('studio_writing_correction.urlopen',side_effect=OSError('offline')):
                 self.assertEqual(self.post('bob',action='correct',consent=True).status_code,502)
             self.assertEqual(self.get('bob').json['items'][0]['corrected'],'')
             self.assertEqual(self.get('bob').json['items'][0]['original'],'Hi')
@@ -1171,7 +1206,7 @@ class DiaryTests(unittest.TestCase):
             for _ in range(3):
                 exc = HTTPError('https://api.openai.com/v1/responses',429,'private error',{},
                     BytesIO(b'{"error":{"code":"insufficient_quota","message":"private detail"}}'))
-                with patch('studio_diary.urlopen',side_effect=exc), self.assertLogs(level='WARNING') as logs:
+                with patch('studio_writing_correction.urlopen',side_effect=exc), self.assertLogs(level='WARNING') as logs:
                     self.assertEqual(self.post(action='correct',consent=True).status_code,502)
                 log=' '.join(logs.output)
                 self.assertIn('HTTP 429; code=insufficient_quota',log)
@@ -1180,13 +1215,13 @@ class DiaryTests(unittest.TestCase):
             with self.db() as c:
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],0)
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
-            with patch('studio_diary.urlopen',return_value=BytesIO(json.dumps(result).encode())):
+            with patch('studio_writing_correction.urlopen',return_value=BytesIO(json.dumps(result).encode())):
                 self.assertEqual(self.post(action='correct',consent=True).status_code,200)
             self.assertEqual(self.get().json['items'][0]['corrected'],'Nice to meet you.')
             self.post('bob',action='save',original='Hello')
             with self.db() as c:
                 c.execute('UPDATE diary_ai_failed_calls SET uses=199')
-            with patch('studio_diary.urlopen') as send:
+            with patch('studio_writing_correction.urlopen') as send:
                 blocked=self.post('bob',action='correct',consent=True)
                 self.assertEqual(blocked.status_code,429)
                 self.assertEqual(blocked.json['code'],'diary_studio_limit')
@@ -1210,7 +1245,7 @@ class DiaryTests(unittest.TestCase):
                 headers['Authorization']='Bearer secret header'
                 exc=HTTPError('https://api.openai.com/v1/responses',429,'private error',headers,
                     BytesIO(json.dumps(body).encode()))
-                with patch('studio_diary.urlopen',side_effect=exc) as send, self.assertLogs(level='WARNING') as logs:
+                with patch('studio_writing_correction.urlopen',side_effect=exc) as send, self.assertLogs(level='WARNING') as logs:
                     response=self.post(action='correct',consent=True)
                     self.assertEqual(response.status_code,502)
                     send.assert_called_once()
@@ -1238,7 +1273,7 @@ class DiaryTests(unittest.TestCase):
                 BytesIO(json.dumps({'error':{'code':code}}).encode()))
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
             self.post(action='save',original='hello')
-            with patch('studio_diary.urlopen',side_effect=[failure(code='rate_limit_exceeded'),BytesIO(json.dumps(result).encode())]) as send, patch('studio_diary.time.sleep') as sleep:
+            with patch('studio_writing_correction.urlopen',side_effect=[failure(code='rate_limit_exceeded'),BytesIO(json.dumps(result).encode())]) as send, patch('studio_writing_correction.time.sleep') as sleep:
                 self.assertEqual(self.post(action='correct',consent=True).status_code,200)
                 self.assertEqual(send.call_count,2)
                 sleep.assert_called_once_with(3)
@@ -1246,7 +1281,7 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_usage').fetchone()[0],1)
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],1)
             self.post(action='save',original='another sentence')
-            with patch('studio_diary.urlopen',side_effect=[failure(),failure(503)]) as send, patch('studio_diary.time.sleep') as sleep:
+            with patch('studio_writing_correction.urlopen',side_effect=[failure(),failure(503)]) as send, patch('studio_writing_correction.time.sleep') as sleep:
                 response=self.post(action='correct',consent=True)
                 self.assertEqual(response.status_code,502)
                 self.assertEqual(response.json['code'],'diary_provider_busy')
@@ -1257,7 +1292,7 @@ class DiaryTests(unittest.TestCase):
                 self.assertEqual(c.execute('SELECT uses FROM diary_ai_failed_calls').fetchone()[0],3)
                 c.execute('UPDATE diary_ai_failed_calls SET uses=198')
             self.post(action='save',original='third sentence')
-            with patch('studio_diary.urlopen',side_effect=failure(503)) as send, patch('studio_diary.time.sleep'):
+            with patch('studio_writing_correction.urlopen',side_effect=failure(503)) as send, patch('studio_writing_correction.time.sleep'):
                 self.assertEqual(self.post(action='correct',consent=True).status_code,502)
                 send.assert_called_once()
             with self.db() as c:
@@ -1269,7 +1304,7 @@ class DiaryTests(unittest.TestCase):
         result={'status':'completed','output':[{'type':'message','content':[
             {'type':'output_text','text':json.dumps({'corrected':'I have a book.','feedback':'Use have.'})}]}]}
         with patch.dict(os.environ, {'DIARY_AI_APPROVED':'1','OPENAI_API_KEY':'test-key'}):
-            with patch('studio_diary.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
+            with patch('studio_writing_correction.urlopen', side_effect=lambda *a, **k: BytesIO(json.dumps(result).encode())) as send:
                 self.post(action='save',original=original)
                 self.assertEqual(self.post(action='correct',consent=True).status_code,200)
                 self.assertEqual(self.get().json['items'][0]['feedback'],'Use have.')

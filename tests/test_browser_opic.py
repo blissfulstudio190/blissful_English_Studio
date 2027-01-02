@@ -23,7 +23,7 @@ def speaking_page():
 
 def scripts():
     return '\n;'.join((ROOT / 'frontend/js' / name).read_text() for name in
-                      ('ui-controls.js', 'speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-simulation.js'))
+                      ('ui-controls.js', 'speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-report-data.js', 'speaking-simulation.js'))
 
 
 FIXTURE = """

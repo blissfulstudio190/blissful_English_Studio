@@ -34,3 +34,20 @@ Baseline 868a30f98a487b25b6c21b5c6f45f76dd7be89ed: 4,456,939-byte composed page,
 - Outstanding source owners to assess once those PRs settle: booking-and-account (booking, passes, checkout and transport), teacher-reader (document geometry, annotation, speech and navigation), journal-placement and speaking-simulation. Consider independent interfaces only where dependencies can be tested; avoid a speculative rewrite.
 - Existing backend already has hundreds of focused studio modules and app.py is the WSGI composition root. Audit large cross-domain service implementations incrementally, not by bulk moving imports or changing Flask endpoint names. Keep the existing route and persistence tests, including role and ownership fixtures. 
 - Follow AGENTS.md: full Chromium/WebKit CI before merge, explicit approval before production, Render After CI Checks Pass and commit-specific live verification. No real student records or billable integrations in tests.
+
+## Phase 2 — independent speaking report contract
+
+The speaking report calculations and answer snapshots now live in `speaking-report-data.js`: they accept explicit session data and never read the signed-in user, DOM, storage or transport. The simulation still owns the recording lifecycle, consent, private history, audio attachment and saving. The report module stays inside the existing lazy speaking group; its addition does not move speaking into the core bundle. Existing browser fixtures load it in the same order as production.
+
+Completion criteria for the sitewide refactor (not a claim of current completion):
+- Domain-specific source ownership and explicit testable dependencies for genuinely mixed files; shared primitives remain shared only when they have real cross-feature consumers.
+- Reassess booking/account after #832, Reader after #829, and journal placement after #834's overlapping diary browser fixtures settle. Keep backend routes, role enforcement and persisted formats stable; audit oversized cross-domain modules only if they lack a clear owner.
+- Run the complete offline contract suite, full desktop and mobile Chromium/WebKit CI, then check main push CI and the exact Render live revision. Keep this checklist open until the remaining domains have been assessed and the required deployment verification is complete.
+
+Phase 2 local checks (mixed-age checkout with changed existing source/test files verified against #833 blob hashes): 25 Python learning contracts and 169 Node contracts passed, including explicit synthetic report-state/privacy and bundle-order checks. Local browser runtime missing; full CI on a draft promoted only after offline checks remains required.
+
+### Phase 2 backend — shared writing correction port
+
+`WritingCorrectionService` in `studio_writing_correction.py` now owns the existing reservation lifecycle, retry budget, provider request/stream parsing, usage ledger and failure restoration policy. It receives database, schema initializer, logger and response adapter explicitly. It does not import the diary, notes or vocabulary route controllers; they retain their own identity checks, AI opt-in, revision checks, draft data and persistence. All three use the same existing rate/budget ledger, not three duplicate implementations or new tables. Teacher topic generation remains separate. No provider or production data access was used for verification.
+
+The existing diary, vocabulary, note and topic tests use disposable fixtures and mocked providers; existing assertions are retained and mock ownership follows the new service. A direct contract additionally exercises three reservation namespaces with one owner, duplicate rejection and failure restoration outside a Flask request context. Local results: 70 diary + 8 vocabulary + 11 notes + 13 weekly topic tests passed; learning core: 25 Python + 169 Node passed. Existing changed file blobs were verified against phase 2 head before editing. Browser binaries are unavailable (download blocked), so existing full Chromium/WebKit CI remains mandatory. Both diary and learning CI path filters explicitly include the new service.
