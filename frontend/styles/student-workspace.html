@@ -57,7 +57,7 @@
  #studentProgress .task-row .task-actions{grid-column:1/-1;justify-self:end}
  #studentProgress .task-label:not(:has(+.task-moves)){grid-column:1/-1}
  #learningTasks .task-moves{display:flex;flex:none;align-self:start}
- #learningTasks .task-moves>button:disabled{opacity:.35;cursor:default}
+ #learningTasks .task-moves>button:disabled{opacity:.35;pointer-events:none}
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) .journey-calendar-icon{display:none!important}
  /* Without a lesson, booking stands at the right of the title and its message, in one short card. */
  #studentProgress .progress-next:has(#progressNext>p):has(#progressNext>button) #progressNext{display:contents}

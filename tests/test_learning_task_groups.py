@@ -64,6 +64,83 @@ class TaskGroups(unittest.TestCase):
         self.assertIsNone(items[legacy]['group_id'])
         self.assertEqual(len(studio_read(self.c, 'learning_task', 'a')), 2)
 
+    def test_move_between_groups_preserves_task_fields_and_owner(self):
+        first = self.call(action='group_add', name='Website', color='#abc123').json['groups'][0]['id']
+        second = self.call(action='group_add', name='Personal', color='#123abc').json['groups'][1]['id']
+        other = self.call('b', action='group_add', name='Private', color='#abcdef').json['groups'][0]['id']
+        task = next(t for t in self.call(action='add', text='카카오연동', deadline='2099-01-03',
+                    urgent=True, important=True, color='#ddccee').json['items'] if t['text']=='카카오연동')
+        ident = task['id']
+        before = {**task}
+        self.assertEqual(self.call('b', action='move_group', id=ident, group_id=other).status_code, 404)
+        self.assertEqual(self.call(action='edit', id=ident, text='Wrong', group_id=other).status_code, 404)
+        for dest in (first, second, None):
+            result = self.call(action='move_group', id=ident, group_id=dest)
+            self.assertEqual(result.status_code, 200)
+            moved = next(t for t in result.json['items'] if t['id']==ident)
+            self.assertEqual(moved['group_id'], dest)
+            for field in ('text','deadline','urgent','important','color','done','repeat_daily','repeat_days'):
+                self.assertEqual(moved[field], before[field], field)
+        result = self.call(action='edit', id=ident, text='카카오 연동 완료', group_id=first)
+        self.assertEqual(result.status_code, 200)
+        moved = next(t for t in result.json['items'] if t['id']==ident)
+        self.assertEqual((moved['text'], moved['group_id']), ('카카오 연동 완료', first))
+        self.call(action='check', id=ident, done=True)
+        done = next(t for t in self.call().json['items'] if t['id']==ident)
+        result = self.call(action='move_group', id=ident, group_id=second)
+        moved = next(t for t in result.json['items'] if t['id']==ident)
+        self.assertTrue(moved['done'])
+        self.assertEqual(moved['completed_at'], done['completed_at'])
+        summary = self.client.get('/api/learning/tasks?compact=1',
+                                  headers={'Member': 'a'}).json['history']
+        self.assertEqual((summary[first]['count'], summary[second]['count']), (0,1))
+        self.assertEqual(len(self.call().json['items']), 1)
+
+    def test_drag_placement_and_undo_are_atomic_and_owner_scoped(self):
+        web = self.call(action='group_add', name='Website', color='#abc123').json['groups'][0]['id']
+        study = self.call(action='group_add', name='Study', color='#abc123').json['groups'][1]['id']
+        foreign = self.call('b', action='group_add', name='Other', color='#abc123').json['groups'][0]['id']
+        for ident, group, position, done in [('a',None,0,False),('archived',None,1,True),
+                                            ('b',None,2,False),('x',web,0,False),
+                                            ('finished',web,1,True),('y',web,2,False)]:
+            studio_save(self.c,'learning_task','a',dict(text=ident,group_id=group,position=position,
+                        done=done,urgent=ident=='a',color='#abc123',deadline='2099-01-01'),ident)
+        studio_save(self.c,'learning_task','b',dict(text='Private',group_id=foreign,position=0),'private')
+        self.c.commit()
+        def ordered(result, group):
+            return [t['id'] for t in sorted(result.json['items'],key=lambda t:t['position'] if t['position'] is not None else -1)
+                    if t['group_id']==group]
+        result=self.call(action='move_group',id='a',group_id=web,expected_group_id=None,placement='before',anchor_id='y')
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(ordered(result,web),['x','finished','a','y'])
+        self.assertEqual(ordered(result,None),['archived','b'])
+        moved=next(t for t in result.json['items'] if t['id']=='a')
+        self.assertEqual((moved['urgent'],moved['color'],moved['deadline']),(True,'#abc123','2099-01-01'))
+        undo=result.json['move_undo']
+        self.assertEqual((undo['anchor_id'],undo['placement'],undo['expected_position']),('archived','before',2))
+        # Stale/foreign/non-destination anchors do not partially change membership or order.
+        for invalid in (
+            dict(expected_group_id=study,placement='end'),
+            dict(expected_group_id=web,expected_position=99,placement='end'),
+            dict(expected_group_id=web,placement='before',anchor_id='private'),
+            dict(expected_group_id=web,placement='before',anchor_id='b'),
+        ):
+            self.assertEqual(self.call(action='move_group',id='a',group_id=study,**invalid).status_code,404)
+            self.assertEqual(ordered(self.call(),web),['x','finished','a','y'])
+        self.assertEqual(self.call(action='move_group',id='a',group_id=foreign,placement='end').status_code,404)
+        restored=self.call(**undo)
+        self.assertEqual(restored.status_code,200)
+        self.assertEqual(ordered(restored,None),['a','archived','b'])
+        self.assertEqual(ordered(restored,web),['x','finished','y'])
+        # Same-group insertion uses the same endpoint, preserving archived slots.
+        same=self.call(action='move_group',id='a',group_id=None,expected_group_id=None,placement='after',anchor_id='b')
+        self.assertEqual(ordered(same,None),['archived','b','a'])
+        self.assertEqual(ordered(self.call(**same.json['move_undo']),None),['a','archived','b'])
+        # Empty or folded group headers append without needing an anchor.
+        empty=self.call(action='move_group',id='a',group_id=study,placement='end')
+        self.assertEqual(ordered(empty,study),['a'])
+        self.assertEqual(self.call('b').json['items'][0]['id'],'private')
+
     def test_completed_history_is_bounded_and_private(self):
         group = self.call(action='group_add', name='Study', color='#ffffff').json['groups'][0]['id']
         for i in range(12):

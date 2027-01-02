@@ -159,3 +159,37 @@ test('sample tasks keep the chosen order',()=>{
  assert.equal(task('reorder',{ids}).map(t=>t.position).join(),'1,0');
  assert.throws(()=>task('reorder',{ids:['missing']}));
 });
+
+test('sample task can move across groups while editing without losing its settings',()=>{
+ const {task,request}=preview();
+ const first=request('learning/tasks',{action:'group_add',name:'Website',color:'#aabbcc'}).groups[0].id;
+ const second=request('learning/tasks',{action:'group_add',name:'Study',color:'#bbccdd'}).groups[1].id;
+ const original=task('add',{text:'Link Kakao',deadline:'2027-01-07',urgent:true,color:'#abcdef'})[0];
+ const id=original.id;
+ task('reorder',{ids:[id]});
+ const moved=task('move_group',{id,group_id:first})[0];
+ assert.equal(moved.group_id,first);assert.equal(moved.position,null);
+ const edited=task('edit',{id,text:'Connect Kakao',group_id:second})[0];
+ assert.equal(edited.group_id,second);assert.equal(edited.text,'Connect Kakao');
+ assert.equal(edited.color,original.color);assert.equal(edited.deadline,original.deadline);assert.equal(edited.urgent,true);
+ assert.throws(()=>task('move_group',{id,group_id:'missing'}));
+ assert.equal(task('move_group',{id,group_id:null})[0].group_id,null);
+});
+
+test('sample drag uses insertion anchors and returns owner-local undo information',()=>{
+ const {task,request}=preview();
+ const group=request('learning/tasks',{action:'group_add',name:'Website',color:'#abcdef'}).groups[0].id;
+ const a=task('add',{text:'A',important:true})[0].id;
+ const b=task('add',{text:'B',group_id:group})[0].id;
+ const c=task('add',{text:'C',group_id:group})[0].id;
+ task('reorder',{ids:[b,c]});
+ const move=request('learning/tasks',{action:'move_group',id:a,group_id:group,expected_group_id:null,placement:'before',anchor_id:c});
+ assert.equal(move.items.find(t=>t.id===a).position,1);
+ assert.equal(move.items.find(t=>t.id===a).important,true);
+ assert.equal(move.move_undo.expected_group_id,group);
+ assert.throws(()=>task('move_group',{id:a,group_id:null,placement:'after',anchor_id:c}));
+ assert.equal(request('learning/tasks').items.find(t=>t.id===a).group_id,group);
+ const undo=request('learning/tasks',move.move_undo);
+ assert.equal(undo.items.find(t=>t.id===a).group_id,null);
+ assert.equal(undo.items.filter(t=>t.group_id===group).length,2);
+});

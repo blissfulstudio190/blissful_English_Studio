@@ -10,6 +10,62 @@ TASK_LIMIT = 100
 HISTORY_PAGE_SIZE = 5
 
 
+def task_order_key(row):
+    position = row.get('position')
+    return (position if isinstance(position, int) else -1,
+            not row.get('urgent'), not row.get('important'), row.get('deadline') or '9999-12-31')
+
+
+def task_move_undo(c, owner, ident, group, destination):
+    """Capture the actual prior slot, including archived rows absent from compact UI snapshots."""
+    ordered = sorted((r for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
+                      if not r.get('delete_until') and (r.get('group_id') or None) == group),
+                     key=task_order_key)
+    ids = [r['id'] for r in ordered]
+    index = ids.index(ident)
+    undo = dict(action='move_group', id=ident, group_id=group, expected_group_id=destination)
+    if index+1 < len(ids):
+        undo.update(placement='before', anchor_id=ids[index+1])
+    elif index:
+        undo.update(placement='after', anchor_id=ids[index-1])
+    else:
+        undo['placement'] = 'start'
+    return undo
+
+
+def place_task_in_group(c, owner, ident, group, placement, anchor=None):
+    """Move one task relative to an owner-scoped destination row, atomically.
+
+    Include hidden completed/expired rows when rewriting just this group's
+    positions. Never rewrite their other payload fields or another group's order.
+    """
+    if placement not in ('before', 'after', 'start', 'end'):
+        raise ValueError('이동 위치를 확인해 주세요.')
+    if placement in ('before', 'after'):
+        if not isinstance(anchor, str) or not anchor or len(anchor) > 100 or anchor == ident:
+            raise ValueError('이동 위치를 확인해 주세요.')
+    elif anchor is not None:
+        raise ValueError('이동 위치를 확인해 주세요.')
+    rows = [r for r in studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
+            if not r.get('delete_until') and (r.get('group_id') or None) == group]
+    ordered = sorted(rows, key=task_order_key)
+    ids = [r['id'] for r in ordered if r['id'] != ident]
+    if placement in ('before', 'after'):
+        if anchor not in ids:
+            raise LookupError('이동할 위치가 변경되었어요. 다시 시도해 주세요.')
+        index = ids.index(anchor) + (placement == 'after')
+    else:
+        index = 0 if placement == 'start' else len(ids)
+    ids.insert(index, ident)
+    positions = {r['id']: r.get('position') for r in rows}
+    for position, task_id in enumerate(ids):
+        if positions.get(task_id) == position:
+            continue
+        c.execute("""UPDATE studio_items SET payload=json_set(payload,'$.position',?)
+            WHERE kind=? AND owner=? AND id=? AND json_extract(payload,'$.delete_until') IS NULL""",
+                  (position, TASK_KIND, owner, task_id))
+
+
 def preserve_group_slots(rows, lookup, ids, group_ids):
     def key(row):
         return row.get('group_id') if row.get('group_id') in group_ids else None
@@ -17,11 +73,7 @@ def preserve_group_slots(rows, lookup, ids, group_ids):
     if len(selected) != 1:
         return ids
     group = next(iter(selected))
-    def position(row):
-        value = row.get('position')
-        return value if isinstance(value, int) else -1
-    ordered = sorted((row for row in rows if key(row) == group),
-                     key=lambda row: (position(row), not row.get('urgent'), not row.get('important'), row.get('deadline') or '9999-12-31'))
+    ordered = sorted((row for row in rows if key(row) == group), key=task_order_key)
     changes = iter(ids)
     selected_ids = set(ids)
     return [next(changes) if row['id'] in selected_ids else row['id'] for row in ordered]
