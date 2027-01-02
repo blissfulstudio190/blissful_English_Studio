@@ -435,3 +435,7 @@ def register_diary(app, db, member_id, now, teacher_allowed=lambda: False, teach
     from studio_note_routes import register_notes
     register_notes(app, db, member_id, now, reply, teacher_allowed, schema,
                    correction.reserve_correction, correction.provider_request, correction.request_correction, correction.correction_failure)
+
+    from studio_content_writing import register_content_writing
+    register_content_writing(app, db, member_id, now, reply, schema,
+                             correction.reserve_correction, correction.provider_request, correction.correction_failure)

@@ -73,7 +73,8 @@ class MemberSettings(unittest.TestCase):
             expect(page.locator('#profileSpeechSettings')).to_be_hidden()
             expect(page.locator('#profileSpeechSettings input[type=checkbox]')).to_have_count(0)
             options = page.locator('#profileStudyNoticeSettings .study-notice-option input')
-            expect(options).to_have_count(10)
+            expect(options).to_have_count(11)
+            expect(page.locator('#profileStudyNoticeSettings')).to_contain_text('콘텐츠 · AI 답변 교정')
             master = options.first
             expect(master).to_have_accessible_name('전체 선택')
             expect(page.locator('#profileStudyNoticeSettings')).to_contain_text('OPIc / TOSS')
@@ -83,7 +84,7 @@ class MemberSettings(unittest.TestCase):
             page.get_by_role('button',name='취소',exact=True).click()
             expect(check).not_to_be_checked()
             master.click()
-            expect(page.locator('.study-notice-review details')).to_have_count(9)
+            expect(page.locator('.study-notice-review details')).to_have_count(10)
             page.keyboard.press('Escape')
             expect(master).not_to_be_checked()
             master.click()
