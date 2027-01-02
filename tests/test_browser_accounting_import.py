@@ -187,7 +187,7 @@ class ReconciliationPage(unittest.TestCase):
                       flow={},performance={},attention={},exceptions={},monthly_closes=[],excluded_order_ids=[],
                       card_rates=[dict(start='2026-12-01',rate=230,debit=150)])
         evidence = dict(id='test',source='payssam',day='2027-01-02',kind='purchase',amount=190000,
-                        buyer='Casey',reference_hint='testref',allocated=0,links=[],
+                        buyer='Casey',method='Card',reference_hint='testref',allocated=0,links=[],
                         candidates=[dict(id='entry:sale',name='Casey',day='2027-01-02',amount=190000,available=190000)])
         grant = dict(id='grant_test',name='Casey',day='2027-01-02',duration=50,quantity=4,remaining=3,
                      status='paid',state='unreviewed',funded=0,units=4,links=[],
@@ -248,6 +248,19 @@ class ReconciliationPage(unittest.TestCase):
             page.locator('#reconReview').get_by_role('button',name='Save verified evidence').click()
             expect(page.locator('#reconReview')).to_be_hidden()
             self.assertEqual(writes[-1][0].rsplit('/',1)[-1],'import')
+            # Native workbook upload follows the same read-only preview and explicit save.
+            from base64 import b64decode
+            from test_accounting_import import native_book,native_row
+            encoded=native_book(native_row())
+            page.locator('#reconFile').set_input_files(dict(name='payssam-example.xlsx',
+                mimeType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer=b64decode(encoded)))
+            expect(page.locator('#reconStatus')).to_contain_text('Excel ready')
+            page.locator('#reconPreview').click()
+            expect(page.locator('#reconReview')).to_contain_text('Casey')
+            self.assertEqual(writes[-1][1],{'payssam_file':encoded})
+            page.locator('#reconReview').get_by_role('button',name='Save verified evidence').click()
+            expect(page.locator('#reconReview')).to_be_hidden()
+            self.assertEqual(writes[-1][1],{'payssam_file':encoded,'verified':True})
             form=page.locator('#reconEvidence form').first
             form.locator('select').select_option('entry:sale')
             expect(form.locator('[name=amount]')).to_have_value('190000')

@@ -11,8 +11,8 @@ function mountReconciliationPanel(){
 <div class="acct-kpis" id="reconTotals"></div>
 <div class="studio-action-group"><button type="button" class="secondary" id="reconExport">Export reconciliation CSV</button></div><p id="reconStatus" class="tiny" role="status"></p>
 <details id="reconImport" class="acct-note"><summary>Import external transactions</summary>
-<p class="tiny">Use the normalized CSV template for 결제선생, bank transfers or cash evidence. Only include actual payments or refunds; never include card numbers, account numbers, or credentials.</p>
-<div class="studio-action-group"><a class="secondary" href="/static/reconciliation-template.csv" download>CSV template</a><label class="secondary">Choose CSV file<input id="reconFile" type="file" accept=".csv,text/csv"></label></div>
+<p class="tiny">Use the original 결제선생 transaction-history Excel file or normalized CSV for verified card, bank and cash evidence. Excel imports supported approved card invoices only; review cancellations, other channels and debit-card classifications separately. Never include card/account numbers or credentials.</p>
+<div class="studio-action-group"><a class="secondary" href="/static/reconciliation-template.csv" download>CSV template</a><label class="secondary">Choose CSV / Excel file<input id="reconFile" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label></div>
 <label>Or paste CSV<textarea id="reconInput" rows="4" placeholder="source,reference,day,kind,amount,method,buyer"></textarea></label>
 <div class="studio-action-group"><button class="secondary" id="reconPreview" type="button">Preview import</button></div>
 <section id="reconReview" hidden></section>
@@ -23,7 +23,7 @@ function mountReconciliationPanel(){
 `);
 }
 mountReconciliationPanel();
-let reconSequence=0,reconPreviewRows=null,reconReport=null;
+let reconSequence=0,reconPreviewPayload=null,reconWorkbook=null,reconFileSequence=0,reconReport=null;
 const reconLabels={payssam:'결제선생',bank:'Bank transfer',cash:'Cash'};
 const reconStates={unreviewed:'Needs review',pending:'Payment pending',complimentary:'Free / compensation',adjustment:'Administrative adjustment'};
 function reconContext(){
@@ -165,33 +165,52 @@ function reconParseCSV(raw){
  if(!parsed.length||parsed.length>500||parsed.some(r=>r.length!==fields.length||!/^\d+$/.test(r[4])))throw Error('Check CSV rows and integer KRW amounts (1–500 rows).');
  return parsed.map(r=>({...Object.fromEntries(fields.map((key,i)=>[key,r[i]])),amount:Number(r[4])}));
 }
+function reconResetPreview(){
+ $('#reconReview').hidden=true;reconPreviewPayload=null;
+}
 $('#reconFile').onchange=async event=>{
- const file=event.target.files[0];
+ const file=event.target.files[0],sequence=++reconFileSequence;
+ reconWorkbook=null;reconResetPreview();$('#reconInput').value='';
  if(!file)return;
- if(file.size>500000){reconMessage('CSV file is too large.',true);return}
- $('#reconInput').value=await file.text();$('#reconReview').hidden=true;
-};
-$('#reconInput').oninput=()=>{$('#reconReview').hidden=true;reconPreviewRows=null};
-$('#reconPreview').onclick=async()=>{
- if(!reconContext())return;
  const control=$('#reconPreview');control.disabled=true;
  try{
-  const rows=reconParseCSV($('#reconInput').value);
-  const result=await api('admin/accounting/reconcile/preview',{rows});
-  if(!reconContext())return;
-  reconPreviewRows=rows;
+  if(/\.xlsx$/i.test(file.name)){
+   if(file.size>STUDIO_UPLOAD_MAX)throw Error('Choose an Excel file up to 3 MB.');
+   const encoded=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);
+    reader.onerror=()=>reject(Error('Unable to read Excel file.'));reader.readAsDataURL(file);
+   });
+   if(sequence!==reconFileSequence||!reconContext())return;
+   reconWorkbook=encoded;reconMessage('Excel ready. Preview before saving.');
+  }else{
+   if(!/\.csv$/i.test(file.name)||file.size>500000)throw Error('Choose a CSV file up to 500 KB.');
+   const raw=await file.text();if(sequence!==reconFileSequence||!reconContext())return;
+   $('#reconInput').value=raw;reconMessage('');
+  }
+ }catch(e){if(sequence===reconFileSequence&&reconContext()){event.target.value='';reconMessage(e.message,true)}}
+ finally{if(sequence===reconFileSequence)control.disabled=false}
+};
+$('#reconInput').oninput=()=>{reconFileSequence++;reconWorkbook=null;$('#reconFile').value='';$('#reconPreview').disabled=false;reconResetPreview()};
+$('#reconPreview').onclick=async()=>{
+ if(!reconContext())return;
+ const control=$('#reconPreview'),sequence=reconFileSequence;control.disabled=true;reconResetPreview();
+ try{
+  const payload=reconWorkbook?{payssam_file:reconWorkbook}:{rows:reconParseCSV($('#reconInput').value)};
+  const result=await api('admin/accounting/reconcile/preview',payload);
+  if(sequence!==reconFileSequence||!reconContext())return;
+  reconPreviewPayload=payload;
   const host=$('#reconReview');host.replaceChildren(make('h4','','Import preview · '+result.rows.length+' transactions'));
-  for(const item of result.rows)host.append(acctRow(item.buyer||'Unidentified payer',item.day+' · '+reconLabels[item.source]+(item.recorded?' · Already imported':' · New evidence'),fmt(item.amount)));
+  for(const item of result.rows)host.append(acctRow(item.buyer||'Unidentified payer',item.day+' · '+reconLabels[item.source]+' · '+item.method+(item.recorded?' · Already imported':' · New evidence'),fmt(item.amount)));
   const save=button('Save verified evidence','primary',async()=>{
-   if(!reconContext()||!reconPreviewRows||!confirm('Save these verified external receipts as evidence only? This will not add sales or issue passes.'))return;
+   if(!reconContext()||reconPreviewPayload!==payload||!confirm('Save these verified external receipts as evidence only? Confirm method and amounts; this will not add sales or issue passes.'))return;
    save.disabled=true;
-   try{await api('admin/accounting/reconcile/import',{rows:reconPreviewRows});if(reconContext()){host.hidden=true;$('#reconInput').value='';$('#reconFile').value='';reconPreviewRows=null;await reconLoad()}}
+   try{await api('admin/accounting/reconcile/import',{...payload,verified:true});if(reconContext()&&sequence===reconFileSequence){reconResetPreview();$('#reconInput').value='';$('#reconFile').value='';reconWorkbook=null;await reconLoad()}}
    catch(e){if(reconContext())reconMessage(e.message,true)}
    finally{save.disabled=false}
   });
   host.append(save);host.hidden=false;reconMessage('');
- }catch(e){if(reconContext())reconMessage(e.message,true)}
- finally{control.disabled=false}
+ }catch(e){if(sequence===reconFileSequence&&reconContext())reconMessage(e.message,true)}
+ finally{if(sequence===reconFileSequence)control.disabled=false}
 };
 
 $('#reconExport').onclick=()=>{

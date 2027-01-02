@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo
 
 import studio_accounting as a
 import studio_accounting_import as imports
+from studio_accounting_payssam_export import HEAD as NATIVE_HEAD, read_export, validate_native_refs
+from studio_accounting_reconcile import import_rows
 
 HEAD = ['Date', 'Withdrawal', 'Deposit', 'Details', '결제수단', 'Note']
 
@@ -22,7 +24,7 @@ def workbook(rows, head=HEAD):
         if isinstance(value, (int, float)):
             return f'<c r="{ref}"><v>{value}</v></c>'
         return f'<c r="{ref}" t="inlineStr"><is><t>{escape(value)}</t></is></c>'
-    body = ''.join(f'<row r="{n}">' + ''.join(cell(v, 'ABCDEFGHIJKL'[i]+str(n)) for i, v in enumerate(row) if v is not None)
+    body = ''.join(f'<row r="{n}">' + ''.join(cell(v, 'ABCDEFGHIJKLM'[i]+str(n)) for i, v in enumerate(row) if v is not None)
                    + '</row>' for n, row in enumerate([head, *rows], 1))
     main = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
     out = BytesIO()
@@ -157,6 +159,92 @@ class AccountingImport(unittest.TestCase):
             with self.subTest(data=str(data)[:30]), self.assertRaises(ValueError):
                 imports.preview(self.c, data, self.now)
 
+
+
+NOW = datetime(2027, 1, 2, 12, tzinfo=ZoneInfo('Asia/Seoul'))
+
+
+def native_row(*, tag=False, amount='190,000', status='승인', method='간편결제',
+               approval='FIXTURE1', stamp='2027-01-01 13:20:00', cancel=None, cancel_number=None):
+    return [status, stamp, '청구서', 'Synthetic learner', '010-0000-0000',
+            'Example class BES-ABCDEF123456' if tag else 'Example class', approval,
+            amount, method, '예시카드사', '일시불', cancel, cancel_number]
+
+
+def native_book(*rows, head=NATIVE_HEAD):
+    return workbook(rows, head)['file']
+
+
+class PaySsamExportTest(unittest.TestCase):
+    def setUp(self):
+        self.c = sqlite3.connect(':memory:')
+        self.addCleanup(self.c.close)
+        self.c.row_factory = sqlite3.Row
+        a.init(self.c)
+        self.c.execute('CREATE TABLE card_invoice_payments(order_id TEXT,state TEXT,proof TEXT)')
+        self.c.execute('CREATE TABLE pass_orders(id TEXT,paymentKey TEXT,amount INTEGER)')
+        self.c.commit()
+
+    def test_verified_native_columns_privacy_and_replay(self):
+        raw = read_export(native_book(native_row(tag=True), native_row(approval='FIXTURE2', method='일반결제(키인)')))
+        self.assertEqual(raw[0]['reference'], 'BES-ABCDEF123456')
+        self.assertTrue(raw[1]['reference'].startswith('native:approval:'))
+        self.assertNotIn('FIXTURE2', str(raw))
+        self.assertNotIn('010-0000-0000', str(raw))
+        self.assertNotIn('Example class', str(raw))
+        self.assertEqual([r['amount'] for r in raw], [190000, 190000])
+        first=import_rows(self.c,raw,NOW)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_external_evidence').fetchone()[0],0)
+        self.assertTrue(all(not r['recorded'] for r in first))
+        validate_native_refs(self.c,raw,NOW,save=True)
+        import_rows(self.c,raw,NOW,save=True)
+        self.assertTrue(all(r['recorded'] for r in import_rows(self.c,raw,NOW)))
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_external_evidence').fetchone()[0],2)
+        with self.assertRaisesRegex(ValueError,'different evidence'):
+            import_rows(self.c,read_export(native_book(native_row(approval='FIXTURE2',amount='200,000'))),NOW)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_entries').fetchone()[0],0)
+        with self.assertRaisesRegex(ValueError,'Conflicting native approval'):
+            validate_native_refs(self.c,read_export(native_book(native_row(tag=True,approval='DIFFERENT'))),NOW)
+        with self.assertRaisesRegex(ValueError,'Conflicting native approval'):
+            validate_native_refs(self.c,read_export(native_book(native_row(tag=True),native_row(tag=True,approval='DIFFERENT'))),NOW)
+
+    def test_never_guesses_refunds_channels_or_references(self):
+        for invalid in (native_row(status='승인취소',cancel='2027-01-02 10:00:00',cancel_number='CANCEL1'),
+                        native_row(status='취소'),native_row(method='계좌이체'),native_row(approval=''),
+                        native_row(amount='-190,000'),native_row(stamp='2027-02-30 13:00:00'),
+                        native_row(cancel='2027-01-02 10:00:00')):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError,'Excel row 3'):
+                read_export(native_book(native_row(),invalid))
+        with self.assertRaisesRegex(ValueError,'original 결제선생'):
+            read_export(native_book(native_row(),head=(*NATIVE_HEAD[:12],'Unknown')))
+
+    def test_endpoint_native_preview_confirmation_and_atomicity(self):
+        from flask import Flask, jsonify, request
+        from studio_accounting_reconcile_routes import register
+        app=Flask(__name__)
+        register(app,connect=lambda:self.c,auth=lambda:request.headers.get('X-Test-Admin')=='yes',
+                 error=lambda message,status:(jsonify(error=message),status),body=lambda:request.get_json(),now=lambda:NOW)
+        client=app.test_client(); admin={'X-Test-Admin':'yes'}
+        payload={'payssam_file':native_book(native_row())}
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/preview',json=payload).status_code,403)
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/import',json=payload,headers=admin).status_code,400)
+        preview=client.post('/api/admin/accounting/reconcile/preview',json=payload,headers=admin)
+        self.assertEqual(preview.status_code,200)
+        self.assertFalse(preview.json['rows'][0]['recorded'])
+        mixed=dict(payssam_file=native_book(native_row(),native_row(status='취소')),verified=True)
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/import',json=mixed,headers=admin).status_code,400)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_external_evidence').fetchone()[0],0)
+        saved=client.post('/api/admin/accounting/reconcile/import',json=dict(payload,verified=True),headers=admin)
+        self.assertEqual(saved.status_code,200)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_external_evidence').fetchone()[0],1)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_payssam_native_refs').fetchone()[0],1)
+        # An existing normalized tag with a different amount must reject the entire alias write.
+        other=read_export(native_book(native_row(tag=True,approval='FIXTURE2')))[0]
+        import_rows(self.c,[dict(other,amount=200000)],NOW,save=True);self.c.commit()
+        conflict=dict(payssam_file=native_book(native_row(tag=True,approval='FIXTURE2')),verified=True)
+        self.assertEqual(client.post('/api/admin/accounting/reconcile/import',json=conflict,headers=admin).status_code,400)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_payssam_native_refs').fetchone()[0],1)
+        self.assertEqual(self.c.execute('SELECT COUNT(*) FROM accounting_entries').fetchone()[0],0)
 
 if __name__ == '__main__':
     unittest.main()

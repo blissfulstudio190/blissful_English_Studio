@@ -3,6 +3,7 @@ from flask import request
 
 import studio_accounting as accounting
 import studio_accounting_reconcile as store
+from studio_accounting_payssam_export import read_export, validate_native_refs
 import studio_accounting_reconcile_report as reports
 from studio_http import private_json
 
@@ -35,10 +36,21 @@ def register(app, *, connect, auth, error, body, now):
         try:
             data=body()
             current=now()
+            if action in ('preview','import'):
+                if 'payssam_file' in data:
+                    if 'rows' in data:
+                        raise ValueError('Choose either the original Excel export or normalized CSV.')
+                    if action=='import' and data.get('verified') is not True:
+                        raise ValueError('Confirm the actual evidence first.')
+                    raw=read_export(data['payssam_file'])
+                else:
+                    raw=data.get('rows')
             with connect() as c:
                 c.execute('BEGIN' if action=='preview' else 'BEGIN IMMEDIATE')
                 if action in ('preview','import'):
-                    rows=store.import_rows(c,data.get('rows'),current,save=action=='import')
+                    if 'payssam_file' in data:
+                        validate_native_refs(c,raw,current,save=action=='import')
+                    rows=store.import_rows(c,raw,current,save=action=='import')
                     if action=='import':
                         reports.automatically_match_tagged(c,rows,current)
                     result=dict(rows=rows)
