@@ -6250,7 +6250,7 @@ class ResponsiveStudyLayout(unittest.TestCase):
         recorder = learning[learning.index('function startRecordingClock('):
                             learning.index('function paintRecordButton(')]
         pronunciation_renderer = learning[learning.index('function pronunciationBand('):learning.index('function confirmPronunciationTransfer(')]
-        data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js'))
+        data = '\n'.join((ROOT / 'frontend/js'/name).read_text() for name in ('speaking-question-bank.js','speaking-exam-data.js','speaking-report-data.js'))
         simulation = (ROOT / 'frontend/js/speaking-simulation.js').read_text()
         practice_tools=learning[learning.index('let passagePlayerId='):learning.index('function notebookPractice(')]
         selection_tools=learning[learning.index('// Floating notebook selection'):learning.index('function showStudentMaterial(')]

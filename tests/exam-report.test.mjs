@@ -57,3 +57,40 @@ test('the level bar marks the predicted steps only',()=>{
  assert.equal(rules.levelCells('toss','IM2–IM3'),null);
  assert.equal(rules.levelCells('opic',''),null);
 });
+
+// Session-independent report calculation: use synthetic recordings only.
+test('speaking report data takes explicit state and excludes stale evaluations and read-aloud words',async()=>{
+ const vm=await import('node:vm');
+ const report=vm.runInNewContext(readFileSync(new URL('../frontend/js/speaking-report-data.js',import.meta.url),'utf8')+';StudioSpeakingReportData');
+ const plain=value=>JSON.parse(JSON.stringify(value));
+ const questions=[{itemId:'a',type:'Description',prompt:'Describe'},{itemId:'b',type:'Read aloud',prompt:'Read'},{itemId:'c',type:'Opinion',prompt:'Explain'}];
+ const results=[
+  {elapsed:60000,transcript:' Um I like tea. ',suggestionTranscript:'Um I like tea.',suggestion:{diagnostics:[{category:'grammar',note:'article'},{category:'grammar',note:'tense'}],corrected_answer:'I like tea.'},pronunciation:{metrics:{accuracy:87.5}},blob:{}},
+  {elapsed:5000,transcript:'Read these words',suggestionTranscript:'Old text',suggestion:{diagnostics:[{category:'grammar',note:'plural'}]}},
+  undefined
+ ];
+ const state={questions,results,owner:'synthetic',trendSession:'attempt',exam:'opic',mode:'exam',goal:'IH',level:4,band:'IM2'};
+ const summary=plain(report.reportData(state));
+ assert.deepEqual(summary,{action:'save',account:'synthetic',attempt:'attempt',exam:'opic',mode:'exam',goal:'IH',tasks:[
+  {id:'a',accuracy:88,level:4,grammar:['article','tense'],task:'Description',recorded:true,assessed:true,issues:['grammar']},
+  {id:'b',accuracy:null,level:4,grammar:[],task:'Read aloud',recorded:true,assessed:false,issues:[]},
+  {id:'c',accuracy:null,level:4,grammar:[],task:'Opinion',recorded:false,assessed:false,issues:[]}
+ ],band:'IM2',seconds:65,samples:1,words:4,distinct:4,fillers:1,wpm:4});
+ const snapshots=plain(report.answerSnapshot({questions,results,firstTakes:[{blob:{},transcript:'first'}],data:{taskContext:()=>'',pictureDetails:()=>null}}));
+ assert.equal(snapshots[0].corrected,'I like tea.');
+ assert.deepEqual(snapshots[0].before,{transcript:'first',pronunciation:''});
+ assert.equal(snapshots[1].corrected,'');
+ assert.equal(snapshots[2].transcript,'');
+ assert.ok(snapshots.every(row=>!('audio' in row)&&!('blob' in row)));
+ assert.equal(report.reportData({...state,exam:'toss'}).tasks[0].level,0);
+ assert.equal(report.reportData({...state,results:[]}).words,0);
+});
+
+test('speaking report module is loaded exactly once before the simulation',()=>{
+ const html=readFileSync(new URL('../static/index.html',import.meta.url),'utf8');
+ const composer=readFileSync(new URL('../studio_assets.py',import.meta.url),'utf8');
+ for(const text of [html,composer]){
+  assert.equal(text.split('speaking-report-data.js').length,2);
+  assert.ok(text.indexOf('speaking-report-data.js')<text.indexOf('speaking-simulation.js'));
+ }
+});

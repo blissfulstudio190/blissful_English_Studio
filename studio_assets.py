@@ -114,7 +114,7 @@ def startup_assets():
     accounting = ('<!-- STUDIO_INCLUDE:frontend/js/accounting.js -->'
                   '<!-- STUDIO_INCLUDE:frontend/js/accounting-import.js -->')
     speaking = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
-                for name in ('speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-simulation.js')]
+                for name in ('speaking-question-bank.js', 'speaking-exam-data.js', 'speaking-report-data.js', 'speaking-simulation.js')]
     # Collect journal dependencies with the lazy study bundle, even when the
     # standalone template loads them before the Reader scripts.
     study = ['<!-- STUDIO_INCLUDE:frontend/js/' + name + ' -->'
