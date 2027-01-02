@@ -1,5 +1,43 @@
-"""Pure account credential helpers; no Flask or database dependencies."""
+"""Pure credential and request-limit helpers; no Flask or database dependencies."""
 import hashlib, hmac, re, secrets
+from collections import deque
+from threading import Lock
+from time import monotonic
+
+
+_attempt_lock = Lock()
+ATTEMPT_WINDOW = 300
+ATTEMPT_BUCKET_LIMIT = 8192
+
+
+def rate_limited(buckets, key, limit, *, clock=monotonic, capacity=ATTEMPT_BUCKET_LIMIT):
+    """Bound the process-local sliding window without evicting an active quota.
+
+    Buckets are ordered by their most recent accepted attempt; blocked requests
+    never refresh their position. A single lock covers pruning and admission.
+    """
+    with _attempt_lock:
+        now = clock()
+        cutoff = now - ATTEMPT_WINDOW
+        while buckets:
+            oldest = next(iter(buckets))
+            if buckets[oldest] and buckets[oldest][-1] >= cutoff:
+                break
+            buckets.pop(oldest)
+        attempts = buckets.get(key)
+        if attempts is None:
+            if len(buckets) >= capacity:
+                return True
+            attempts = deque()
+        while attempts and attempts[0] < cutoff:
+            attempts.popleft()
+        if len(attempts) >= limit:
+            return True
+        attempts.append(now)
+        buckets.pop(key, None)
+        buckets[key] = attempts
+        return False
+
 
 def password_hash(password,salt=None):
     salt=salt or secrets.token_hex(16)

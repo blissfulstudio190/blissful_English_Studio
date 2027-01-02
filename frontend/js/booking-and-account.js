@@ -203,15 +203,24 @@ async function studioJsonRequest(path,data,method,options={}){
   studioSharedReads.clear();
   try{return await studioJsonFetch(path,data,method,options)}finally{studioSharedReads.clear()}
  }
- // Never share pending reads across individual student profiles or projections.
- if(options.headers?.['X-Studio-Scope']||options.signal||path!=='studio/workspace'&&!path.startsWith('slots?'))return studioJsonFetch(path,data,method,options);
- const running=studioSharedReads.get(path);
+ const key=studioSharedReadKey(path,data,options);
+ if(key===null)return studioJsonFetch(path,data,method,options);
+ const running=studioSharedReads.get(key);
  if(running)return structuredClone(await running);
  const read=studioJsonFetch(path,data,method,options);
- studioSharedReads.set(path,read);
- try{return await read}finally{if(studioSharedReads.get(path)===read)studioSharedReads.delete(path)}
+ studioSharedReads.set(key,read);
+ try{return structuredClone(await read)}finally{if(studioSharedReads.get(key)===read)studioSharedReads.delete(key)}
 }
 const studioSharedReads=new Map();
+// Only equivalent, unscoped reads may share work; responses remain caller-owned.
+function studioSharedReadKey(path,data,options){
+ if(data||options.signal||options.onText||options.keepalive||path!=='studio/workspace'&&!path.startsWith('slots?'))return null;
+ const headers=Object.entries(options.headers||{}).map(([name,value])=>[name.toLowerCase(),String(value)]);
+ if(headers.some(([name])=>['x-studio-scope','x-studio-owner','content-type','x-booking-request'].includes(name))||new Set(headers.map(([name])=>name)).size!==headers.length)return null;
+ headers.sort(([a],[b])=>a.localeCompare(b));
+ return JSON.stringify([path,typeof admin!=='undefined'&&!!admin,typeof student!=='undefined'?student?.id??null:null,headers,
+  !!options.noStore,!!options.sessionCheck,!!options.bookingMessage,options.failureMessage||'']);
+}
 // One JSON object a line: text as it is written, then the final status and result.
 async function readStudioStream(res,onText){
  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();let rest='';
