@@ -8,7 +8,7 @@ from studio_diary_community import latest_shared, recent_shared
 from studio_friend_directory import member_names, person, profile
 from studio_friend_rules import FOLLOW_JOINS, permitted, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse
-from studio_garden_comments import comment_count
+from studio_garden_comments import comment_count, encouragement_count
 from studio_garden_messages import next_water_message
 from studio_garden_progress import garden_level_progress
 from studio_garden_writing import dressed
@@ -91,7 +91,7 @@ def garden_view(c, me, target, today, names=None, journals=None):
     if mine:
         house['pot_cycles'] = cycles
     return {**dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me)),
-            **(dict(comments=comment_count(c, other, me), journal=None) if reader else {}),
+            **(dict(comments=comment_count(c, other, me), encouragements=encouragement_count(c, other, me), journal=None) if reader else {}),
             **(dict(together=together(c, me, other)) if me and not mine else {}),
             **appearance(growth, order, own=mine), **house, **dressed(c, other, house['look'], journal),
             **care(c, other, today, me)}
