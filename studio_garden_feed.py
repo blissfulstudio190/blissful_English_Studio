@@ -8,7 +8,7 @@ from studio_diary_community import latest_shared, recent_shared
 from studio_friend_directory import member_names, person, profile
 from studio_friend_rules import FOLLOW_JOINS, permitted, relation
 from studio_garden_care import appearance, art_seed, care, garden_order, greenhouse
-from studio_garden_comments import comment_count, encouragement_count
+from studio_garden_comments import comment_count, encouragement_count, encouragement_page, save_encouragement
 from studio_garden_messages import next_water_message
 from studio_garden_progress import garden_level_progress
 from studio_garden_writing import dressed
@@ -68,7 +68,7 @@ def public_nicknames(c, owners):
         f"SELECT id,nickname FROM students WHERE id IN ({marks}) AND nickname IS NOT NULL AND nickname<>''", tuple(owners))}
 
 
-def garden_view(c, me, target, today, names=None, journals=None):
+def garden_view(c, me, target, today, names=None, journals=None, nicknames=None):
     """The one garden projection an authorized visitor sees, in a visit or in the feed."""
     other = target['owner']
     mine = me == other
@@ -92,7 +92,7 @@ def garden_view(c, me, target, today, names=None, journals=None):
         house['pot_cycles'] = cycles
     return {**dict(name=names.get(other), seed=art_seed(other), mine=mine, can_water=bool(me)),
             **(dict(comments=comment_count(c, other, me), encouragements=encouragement_count(c, other, me), journal=None) if reader else {}),
-            **(dict(together=together(c, me, other)) if me and not mine else {}),
+            **(dict(together=together(c, me, other), watering_nickname=(nicknames if nicknames is not None else public_nicknames(c, [other])).get(other)) if me and not mine else {}),
             **appearance(growth, order, own=mine), **house, **dressed(c, other, house['look'], journal),
             **care(c, other, today, me)}
 
@@ -127,16 +127,21 @@ def feed(c, me, data, today):
     names = (member_names(c) if me or context.auth() else
              public_nicknames(c, [row['owner'] for _, _, row in page if row['audience'] == 'public'])) if page else {}
     journals = latest_shared(c, [row['owner'] for _, _, row in page], me, today) if me or context.auth() else {}
+    nicknames = public_nicknames(c, [row['owner'] for _, _, row in page if row['owner'] != me]) if me else {}
     return private_json(more=len(rest) > FEED_PAGE, after=page[-1][0] if page else after,
-                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today, names, journals))
+                        items=[dict(code=row['code'], state=state, **garden_view(c, me, row, today, names, journals, nicknames))
                                for _, state, row in page])
 
 
-def garden_visit(c, me, target, today, water):
+def garden_visit(c, me, target, today, water, encouragement=None):
     """Render an authorized visit, including the next message only after a new watering."""
     other = target['owner']
     result = {}
     if water:
+        # The confirmed action saves water and optional encouragement together.
+        # Roll back even the message rotation and notification if saving the text fails.
+        if encouragement is not None:
+            c.execute('SAVEPOINT confirmed_watering')
         # A stale tab may have missed a successful watering earlier today.
         result['water_added'] = c.execute(
             'INSERT OR IGNORE INTO garden_water VALUES(?,?,?)', (other, today, me)).rowcount == 1
@@ -144,6 +149,15 @@ def garden_visit(c, me, target, today, water):
             if other != me:
                 c.execute('INSERT OR REPLACE INTO garden_water_news VALUES(?,?,?)', (other, today, time.time()))
             result['water_message'] = next_water_message(c, me)
+        if encouragement is not None:
+            if encouragement:
+                failure = save_encouragement(c, other, me, today, {'text': encouragement})
+                if failure:
+                    c.execute('ROLLBACK TO confirmed_watering')
+                    c.execute('RELEASE confirmed_watering')
+                    return failure
+            c.execute('RELEASE confirmed_watering')
+            result['encouragement_page'] = encouragement_page(c, other, me, member_names(c))
     # A visit is also the member's page: what they share, together in one place. A watering keeps what is on screen.
     shared = dict(journals=recent_shared(c, other, me, today), notes=shared_by(c, me, other)) if me and not water else {}
     return private_json(**result, **shared, **garden_view(c, me, target, today))
