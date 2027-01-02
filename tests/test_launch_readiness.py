@@ -403,8 +403,18 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual((other['code'],other['times']),(two,2))
         self.assertEqual(call(b,'waterers')['people'],[])
         call(guest,'waterers',status=403)
-        self.assertEqual(notice(a,'waterers')['detail'],other['name'])
-        self.assertIsNone(notice(b,'waterers'))
+        self.assertEqual(notice(a,'greenhouse')['detail'],other['name'])
+        self.assertEqual(notice(a,'greenhouse')['note_id'],one)
+        self.assertIsNone(notice(b,'greenhouse'))
+        call(guest,'encouragements',one,403)
+        call(a,'encourage',one,403,text='Self encouragement')
+        sent=call(b,'encourage',one,text='Keep growing!')
+        self.assertEqual(sent['items'][0]['text'],'Keep growing!')
+        self.assertEqual(call(b,'encourage',one,text='Keep growing!')['count'],1)
+        call(b,'encourage',one,409,text='Duplicate')
+        self.assertEqual(call(a,'encouragements',one)['count'],1)
+        self.assertEqual(call(a,'comments',one)['comments'],[])
+        self.assertEqual(notice(a,'greenhouse')['title'],'내 정원에 물과 응원을 줬어요')
         # A tag counts only for someone who can be picked, by the name in the text.
         self.assertIn(two,[p['code'] for p in call(a,'tag',one,query=other['name'][:2])['people']])
         call(guest,'tag',one,403,query='')
@@ -420,6 +430,7 @@ class LaunchReadiness(unittest.TestCase):
         call(a,'block',two)
         self.assertEqual([p.get('mine') for p in call(a,'waterers')['people']],[True])
         self.assertNotIn(two,[p['code'] for p in call(a,'tag',one,query='')['people']])
+        self.assertEqual(call(a,'encouragements',one)['count'],0)
 
     def test_notebooks_stay_private_until_their_owner_shares_them(self):
         from studio_items import studio_save
