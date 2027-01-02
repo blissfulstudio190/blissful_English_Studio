@@ -96,6 +96,8 @@ def public_page_shell(current, business_fields, admin_link, *, template=load_stu
     page=page.replace('<b id="homeMonth"></b>','<b id="homeMonth">'+month_label+'</b>',1)
     page=page.replace('<div class="calendar" id="homeCalendar"></div>','<div class="calendar" id="homeCalendar">'+''.join(dates)+'</div>',1)
     def footer_value(label, value):
+        if label == '카카오톡 채널' and value == '/kakao':
+            return '<a href="/kakao" target="_blank" rel="noopener noreferrer">채팅하기</a>'
         value = escape(value)
         if label == '상호명' and admin_link:
             return value.replace('Blissful Studio','<a href="/admin-login" class="business-name-admin" aria-label="Blissful Studio · 관리자 로그인">Blissful Studio</a>',1)

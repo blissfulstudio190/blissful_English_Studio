@@ -24,7 +24,7 @@ def send_contact_reply_email(address,reply_text,member):
         address=contact_email_address(address)
         msg=EmailMessage();msg['From']=settings.MAIL_FROM;msg['To']=address;msg['Subject']='[Blissful English Studio] 고객센터 답변'
         body_text='안녕하세요, 블리스풀 영어 스튜디오입니다.\n\n문의하신 내용에 대한 답변입니다.\n\n'+reply_text
-        if member: body_text+='\n\n로그인 후 고객센터에서도 답변을 확인하실 수 있습니다.\n'+settings.BASE_URL.rstrip('/')+'/?page=home&entry=contactCenterOpen'
+        if member: body_text+='\n\n로그인 후 고객센터에서도 답변을 확인하실 수 있습니다.\n'+settings.BASE_URL.rstrip('/')+'/contact'
         msg.set_content(body_text+'\n\n감사합니다.\nBlissful English Studio')
         return 'sent' if account_mail.deliver_email(msg) else 'failed_or_uncertain'
     except Exception:
