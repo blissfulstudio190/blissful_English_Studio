@@ -113,7 +113,6 @@ def revision(c):
 
 def mark_period_locks(c,report):
     through=closed_through(c)
-    report['closed_through']=through
     for group in ('payments','excluded_payments','entries','templates'):
         for row in report.get(group,[]):
             row['locked']=bool(through and any(day[:7]<=through for day in
