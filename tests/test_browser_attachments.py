@@ -1118,6 +1118,51 @@ class AttachmentBrowser(unittest.TestCase):
         form.locator('button[type=submit]').first.click()
         expect(card.locator('.post-music')).to_be_hidden()
 
+    def test_toofish_more_menu_follows_the_picture_and_lists_study_once(self):
+        ident = 'kept-post-menu'
+        buf = BytesIO(); Image.new('RGB', (600, 750), '#b9d8cb').save(buf, 'PNG')
+        with self.studio.db() as c:
+            self.studio.studio_read(c, 'daily_marketing', 'public_marketing')
+            slides = [dict(id='menu-cut-' + str(n), name=f'{n}.png', text=text, meaning='', words=words) for n, (text, words) in enumerate((
+                ('Nine Judges', []),
+                ('Nine judges sit around one table.', [dict(expression='judge', meaning='판사')]),
+                ('They have one question.', [dict(expression='question', meaning='질문')])))]
+            for slide in slides:
+                c.execute('INSERT OR REPLACE INTO attachment_files(id,name,data,created) VALUES(?,?,?,1)', (slide['id'], slide['name'], buf.getvalue()))
+            self.studio.studio_save(c, 'daily_marketing', 'public_marketing', dict(
+                source='직접 작성', category='Daily English', url='', title='Kept menu', content='A story.', expression='',
+                published=True, rich=None, attachment=None, slides=slides), ident)
+        for width, height in ((360, 740), (844, 390), (1280, 900)):
+            with self.subTest(width=width):
+                page = self.open(width, student_id='file_student')
+                page.set_viewport_size(dict(width=width, height=height))
+                page.evaluate("view('dailyBeatitudes')")
+                page.wait_for_load_state('networkidle')
+                page.evaluate("async id=>{await api('studio/action',{action:'daily_scrap_add',post_id:id});await api('studio/action',{action:'slide_scrap_add',post_id:id,slide_id:'menu-cut-0'});await loadDaily()}", ident)
+                card = page.locator('#dailyPosts .daily-post', has_text='Kept menu')
+                sheet = page.locator('.post-slides-sheet')
+                study = sheet.get_by_role('button', name=re.compile('공부하기'))
+                # The kept cover, the kept post and the post itself all start one lesson: one button.
+                card.get_by_role('button', name='게시글 더보기').click()
+                expect(study).to_have_count(1)
+                self.assertLessEqual(sheet.evaluate('e=>e.getBoundingClientRect().right'), width)
+                self.shot(page, f'kept-menu-{width}')
+                # A swipe that settles after the menu opened repaints the card's buttons. The menu follows it.
+                page.evaluate("id=>[...$('#dailyPosts').children].find(e=>e.dataset.postId===id).querySelector(':scope>.post-slides').showSlide(1)", ident)
+                expect(sheet.locator('[data-post-menu-action=words]')).to_be_visible()
+                expect(study).to_have_count(1)
+                sheet.locator('[data-post-menu-action=words]').click()
+                expect(sheet).to_have_count(0)
+                expect(page.locator('#studioToast.show')).to_contain_text('단어장')
+                with self.studio.db() as c:
+                    words = [r['expression'] for r in self.studio.studio_read(c, 'vocab', 'file_student')]
+                    self.assertIn('judge', words)
+                    c.execute("DELETE FROM studio_items WHERE owner='file_student' AND kind IN ('vocab','scrap')")
+                card.get_by_role('button', name='게시글 더보기').click()
+                study.click()
+                expect(page.locator('#learningToolsDialog .scrap-lesson')).to_be_visible()
+                self.assertEqual(self.errors, [])
+
     def test_toofish_words_and_single_cuts_go_to_my_notes(self):
         teacher = self.open(teacher=True)
         teacher.evaluate("view('dailyBeatitudes')")
