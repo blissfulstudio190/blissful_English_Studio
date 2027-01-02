@@ -292,6 +292,62 @@ class LaunchReadiness(unittest.TestCase):
         self.assertEqual(call(b,action='water',code=code)['drops'],2)
         self.assertEqual(call(a,action='water',code=code)['drops'],3)
 
+    def test_plant_water_history_survives_new_seed_and_daily_limit(self):
+        import studio_request_context as context
+        from datetime import datetime, timedelta
+        from studio_garden_water_history import record_water
+        owner,visitor='plant_archive_owner','plant_archive_visitor'
+        day=datetime.fromisoformat('2026-12-20T12:00:00+09:00')
+        with self.studio.db() as c:
+            for ident in (owner,visitor):
+                c.execute('INSERT INTO students(id,name,email,phone,password_hash,created,verified,policy_version) VALUES(?,?,?,?,?,?,?,?)',
+                          (ident,ident,ident+'@example.invalid','','unused',time.time(),1,self.studio.POLICY_VERSION))
+            c.executemany("INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,'2026-12-19','read',?,1)",
+                          [(owner,format(i,'064x')) for i in range(99)])
+            # A legacy receipt predating the rollout stays attached to the original plant.
+            c.execute("INSERT INTO garden_water VALUES(?,'2026-12-19',?)",(owner,visitor))
+        a,b=self.member(owner),self.member(visitor)
+        def call(client, status=200, **data):
+            response=self.post(client,'/api/friends',data)
+            self.assertEqual(response.status_code,status,response.data)
+            return response.json
+        try:
+            with patch.object(context,'now',return_value=day):
+                call(a,action='scope',audience='public')
+                code=call(a,action='list')['code']
+                self.assertEqual(call(b,action='water',code=code,encouragement='First plant')['drops'],2)
+                self.assertEqual(call(a,action='water',code=code)['drops'],3)
+                with self.studio.db() as c:
+                    c.execute("INSERT INTO learning_garden(owner,day,activity,item_hash,created) VALUES(?,'2026-12-20','read',?,2)",
+                              (owner,format(99,'064x')))
+                current=call(b,action='visit',code=code)
+                self.assertEqual((current['drops'],current['encouragements'],current['watered']),(0,0,True))
+                self.assertFalse(call(b,action='water',code=code)['water_added'])
+                call(b,action='water',code=code,encouragement='Not twice',status=409)
+                self.assertEqual(call(a,action='waterers')['people'],[])
+                old=call(a,action='plant_history',cycle=0)
+                self.assertEqual(old['drops'],3)
+                self.assertEqual([i['text'] for i in old['encouragements']['items']],['First plant'])
+                call(b,action='plant_history',cycle=0,code=code,status=404)
+                call(a,action='plant_history',cycle=1,status=404)
+            with patch.object(context,'now',return_value=day+timedelta(days=1)):
+                self.assertEqual(call(b,action='water',code=code,encouragement='Second plant')['drops'],1)
+                with self.studio.db() as c:
+                    self.assertTrue(record_water(c,owner,'2026-12-21','~question'))
+                self.assertEqual(call(a,action='water',code=code)['drops'],3)
+                current=call(a,action='encouragements',code=code)
+                self.assertEqual([i['text'] for i in current['items']],['Second plant'])
+                old=call(a,action='plant_history',cycle=0)
+                self.assertEqual(old['drops'],3)
+                self.assertEqual([i['text'] for i in old['encouragements']['items']],['First plant'])
+                with self.studio.db() as c:
+                    self.assertEqual(c.execute('SELECT COUNT(*) FROM garden_water WHERE owner=?',(owner,)).fetchone()[0],6)
+        finally:
+            with self.studio.db() as c:
+                c.execute('DELETE FROM learning_garden WHERE owner=?',(owner,))
+                c.execute('DELETE FROM learning_garden_cycles WHERE owner=?',(owner,))
+                c.execute('DELETE FROM students WHERE id IN (?,?)',(owner,visitor))
+
     def test_members_write_before_they_follow(self):
         from studio_friends import schema as friends_schema
         a,b=self.member(),self.member('student_b')
