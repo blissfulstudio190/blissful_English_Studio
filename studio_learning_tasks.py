@@ -10,9 +10,10 @@ from studio_request_context import now
 from studio_homework_tasks import accept_homework
 from studio_learning_task_settings import update_task_settings, is_recurring, repeat_days, recurrence_start
 from studio_learning_insights import next_lesson
+from studio_learning_task_groups import task_groups, validate_task_group, change_task_group, task_color
 
-TASK_KIND = 'learning_task'
-TASK_LIMIT = 100
+from studio_learning_task_store import TASK_KIND, TASK_LIMIT, reorder_tasks, task_snapshot, task_history_page
+
 DELETE_UNDO_SECONDS = 15
 
 
@@ -47,18 +48,6 @@ def effective_task_done(item, day):
     start = recurrence_start(item, day)
     completed = item.get('completion_day') or ''
     return bool(item.get('done')) and (start is None or start <= completed <= day)
-
-
-def reorder_tasks(c, owner, ids):
-    """Save the member's own order. Every id must belong to this owner."""
-    if (not isinstance(ids, list) or not 0 < len(ids) <= TASK_LIMIT
-            or not all(isinstance(ident, str) for ident in ids) or len(set(ids)) != len(ids)):
-        raise ValueError('할 일 순서를 확인해 주세요.')
-    for position, ident in enumerate(ids):
-        changed = c.execute("""UPDATE studio_items SET payload=json_set(payload,'$.position',?)
-            WHERE kind=? AND owner=? AND id=? AND json_extract(payload,'$.delete_until') IS NULL""", (position, TASK_KIND, owner, ident)).rowcount
-        if not changed:
-            raise LookupError('할 일을 찾을 수 없어요.')
 
 
 def normalize_legacy_expiry(c, owner):
@@ -108,7 +97,7 @@ def learning_tasks(c, owner, day=None):
     archive_expired_tasks(c, owner, day)
     rows = studio_read(c, TASK_KIND, owner, limit=TASK_LIMIT)
     return [dict(id=r['id'], text=r['text'], done=effective_task_done(r, day), deadline=r.get('deadline'),
-                 expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''),
+                 expired=r.get('expired') is True, note_id=r.get('note_id'), goal=r.get('goal'), category=r.get('category', ''), group_id=r.get('group_id'), color=r.get('color'),
                  repeat_daily=r.get('repeat_daily') is True, repeat_days=repeat_days(r), position=r.get('position'),
                  completed_at=(r.get('completed_at') if effective_task_done(r, day) else None),
                  **task_priority(r)) for r in rows if not r.get('delete_until')]
@@ -139,6 +128,8 @@ def apply_task_change(c, owner, payload, day=None):
     day = day or now().date().isoformat()
     action = payload.get('action')
     purge_deleted_tasks(c, owner)
+    if action in ('group_add', 'group_edit', 'group_delete', 'group_move'):
+        return change_task_group(c, owner, payload, TASK_KIND)
     if action == 'accept_homework':
         lesson = next_lesson(c, owner, now())
         return accept_homework(c, owner, payload, TASK_LIMIT, update_task_deadline,
@@ -160,6 +151,10 @@ def apply_task_change(c, owner, payload, day=None):
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
+        if 'group_id' in payload:
+            item['group_id'] = validate_task_group(c, owner, payload['group_id'])
+        if 'color' in payload:
+            item['color'] = task_color(payload['color'])
         if request_id is not None:
             item['request_id'] = request_id
         studio_save(c, TASK_KIND, owner, item)
@@ -196,7 +191,17 @@ def apply_task_change(c, owner, payload, day=None):
         update_task_priority(item, payload)
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
+    elif action == 'move_group':
+        item['group_id'] = validate_task_group(c, owner, payload.get('group_id'))
+        item.pop('position', None)
     elif action == 'settings':
+        if 'color' in payload:
+            item['color'] = task_color(payload['color'])
+        if 'group_id' in payload:
+            new_group = validate_task_group(c, owner, payload['group_id'])
+            if new_group != item.get('group_id'):
+                item['group_id'] = new_group
+                item.pop('position', None)
         update_task_deadline(item, payload)
         update_task_settings(item, payload)
     elif action == 'deadline':
@@ -225,7 +230,13 @@ def register_learning_task_routes(app, *, db, member_id, body, error):
                 if request.method == 'POST':
                     c.execute('BEGIN IMMEDIATE')
                     apply_task_change(c, owner, body(), day)
-                response = private_json(items=learning_tasks(c, owner, day), limit=TASK_LIMIT)
+                items, groups = learning_tasks(c, owner, day), task_groups(c, owner)
+                if request.method == 'GET' and 'history_group' in request.args:
+                    response = private_json(**task_history_page(items, groups, request.args['history_group'],
+                                                                request.args.get('after'), request.args.get('version')))
+                else:
+                    response = private_json(**task_snapshot(items, groups, request.args.get('compact') == '1',
+                                                            request.args.get('history_limits')), limit=TASK_LIMIT)
                 c.commit()
                 return response
         except LookupError as exc:

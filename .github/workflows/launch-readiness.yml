@@ -117,6 +117,8 @@ jobs:
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_launch_readiness.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
+        run: python -m unittest discover -s tests -p test_learning_task_groups.py -v
+      - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_stories_and_questions.py -v
       - if: ${{ steps.same.outputs.skip != 'true' }}
         run: python -m unittest discover -s tests -p test_pro_accounts.py -v

@@ -8,12 +8,12 @@ function studioSampleLearning(state){
  const required=item=>item||unavailable();
  const text=value=>String(value||'').trim();
  const fields=(data,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(data,k)).map(k=>[k,data[k]]));
- let serial=0;
+ let serial=0,taskVersion=0;
  const nextId=()=> 'sample-learning-'+(++serial);
  const material={id:'sample-material',owner,kind:'lesson_material',title:'A little kindness',lesson_id:completed.id,
    lesson_date:completed.date,lesson_start:completed.start,created:note.created,
    text:'On the bus, a stranger made room for me. Now I look forward to my morning ride. What small kindness do you remember?'};
- const tasks=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
+ const tasks=[],taskGroups=[],positions=[],practice=new Map(),recordings=new Map(),credits=new Set();
  const counts={read:1,listen:1,shadow:0,homework:0};
  const mistakes=[{id:'sample-mistake',kind:'mistake',source_kind:'vocab',source_vocab_id:sample.id,source_day:completed.date,
    before:'I look forward to see you.',after:'I look forward to seeing you.',explanation:'look forward to 뒤에는 명사나 동명사를 써요.',
@@ -29,14 +29,40 @@ function studioSampleLearning(state){
  state.garden=()=>({level:'unassessed',points:24+credits.size,growth_points:24+credits.size,master_count:0,
    today:2+credits.size,limit:12,counts:{...counts}});
  function taskList(){
-   return tasks.map(t=>{
+   return tasks.filter(t=>!t.delete_until).map(t=>{
      const done=t.done;
      const expired=!!(t.deadline&&t.deadline<today&&!done&&!t.reopened&&!t.urgent&&!t.important);
      return {...t,done:!!done,expired};
    });
  }
+ function taskSnapshot(q=new URLSearchParams()){
+   const items=taskList(),groups=copy(taskGroups);
+   if(q.get('compact')!=='1'&&!q.has('history_group'))return {items,groups};
+   const buckets=Object.fromEntries([...groups.map(g=>g.id),''].map(id=>[id,[]]));
+   for(const t of items)if(t.done&&!t.expired)(buckets[t.group_id]||buckets['']).push(t);
+   const version=String(taskVersion),history={};
+   for(const [id,rows] of Object.entries(buckets)){
+     rows.sort((a,b)=>(Date.parse(b.completed_at)||0)-(Date.parse(a.completed_at)||0));history[id]={count:rows.length,version};
+   }
+   if(q.has('history_group')){
+     const group=q.get('history_group'),rows=required(buckets[group]),index=rows.findIndex(t=>t.id===q.get('after'));
+     const reset=q.get('version')!==version||index<0,start=reset?0:index+1;
+     return {items:rows.slice(start,start+5),history:history[group],reset};
+   }
+   const limits=JSON.parse(q.get('history_limits')||'{}');
+   return {items:[...items.filter(t=>!t.done||t.expired),...Object.entries(buckets).flatMap(([id,rows])=>rows.slice(0,limits[id]||5))],groups,history};
+ }
  function changeTask(data){
-   const {action,id}=data;
+   const {action,id}=data;taskVersion++;
+   if(action==='group_add'){taskGroups.push({id:nextId(),name:required(text(data.name)),color:data.color,position:taskGroups.length});return}
+   if(action.startsWith('group_')){
+     const group=required(taskGroups.find(g=>g.id===id)),index=taskGroups.indexOf(group);
+     if(action==='group_delete'){taskGroups.splice(index,1);for(const t of tasks)if(t.group_id===id)t.group_id=null}
+     else if(action==='group_edit'){group.name=required(text(data.name));group.color=data.color}
+     else if(action==='group_move'&&taskGroups[index+data.step]){[taskGroups[index],taskGroups[index+data.step]]=[taskGroups[index+data.step],taskGroups[index]]}
+     taskGroups.forEach((g,i)=>g.position=i);return;
+   }
+   if(action==='move_group'){const t=required(tasks.find(t=>t.id===id));t.group_id=data.group_id;t.position=null;return}
    if(action==='accept_homework'){
      if(data.note_id!==note.id)return unavailable();
      if(!homework.accepted)tasks.unshift({id:nextId(),text:note.hw_today,note_id:note.id,done:homework.completed,deadline:state.upcoming?.date||null});
@@ -48,13 +74,14 @@ function studioSampleLearning(state){
    const t=action==='add'?{id:nextId()}:required(tasks.find(r=>r.id===id));
    if(action==='delete'){
      if(t.note_id)homework.accepted=false;
-     tasks.splice(tasks.indexOf(t),1);return;
+     if(data.undoable)t.delete_until=now()+15;else tasks.splice(tasks.indexOf(t),1);return;
    }
+   if(action==='restore'){if(!t.delete_until||t.delete_until<=now())return unavailable();delete t.delete_until;if(t.note_id)homework.accepted=true;return}
    if(['check','reopen'].includes(action)){
      t.done=action==='check'&&!!data.done;t.completed_at=t.done?new Date().toISOString():null;t.reopened=!t.done;return;
    }
    if(!['add','edit','priority','deadline','settings'].includes(action))return unavailable();
-   const next={...t,...fields(data,['category','deadline','repeat_daily','urgent','important'])};
+   const next={...t,...fields(data,['category','deadline','repeat_daily','repeat_days','urgent','important','group_id','color'])};
    if(action==='add'||action==='edit')next.text=required(text(data.text));
    if(next.repeat_daily&&(next.note_id||next.deadline))return unavailable();
    if(next.deadline!==t.deadline)next.reopened=false;
@@ -278,7 +305,7 @@ function studioSampleLearning(state){
    return progress(from.toISOString().slice(0,10));
  }
  const visible=p=>p.kind==='material'?p.id===material.id:state.entries.some(e=>e.entry_id===p.id);
- state.overview=info=>{
+ state.overview=(info,q)=>{
    const vocab=vocabRows(),mistake=reviewItems('mistake',new URLSearchParams(),null,false).progress;
    const all=progress(''),week=progress(dateAt(-6)),month=progress(today.slice(0,7)+'-01');
    const days=Array.from({length:7},(_,i)=>{
@@ -287,7 +314,8 @@ function studioSampleLearning(state){
        write:journals().filter(r=>r.day===date).length};
    });
    info.insights={...info.insights,vocab_due:vocab.filter(r=>r.due).length,week:{days,total:{...week,active_days:week.days}}};
-   return Object.assign(info,{tasks:taskList(),vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
+   const snapshot=taskSnapshot(q);
+   return Object.assign(info,{tasks:snapshot.items,task_groups:snapshot.groups,task_history:snapshot.history||null,vocabulary:vocab.length,mistake_progress:mistake,mistakes_due:mistake.due,
      has_speaking_results:true,
      reviewed_today:[...vocab,...mistakes].some(r=>r.last_review===today)||!!homework.completed,
      review_cohorts:{vocab:cohorts(vocab),mistake:cohorts(mistakes)},progress:month,
@@ -334,7 +362,7 @@ function studioSampleLearning(state){
         [material.title,material.text,material.lesson_date].join(' ').toLowerCase().includes(text(input.q).toLowerCase());
       return {items:matches?[material]:[],page:1,pages:1,total:Number(matches)};
     }
-    case 'learning/tasks':if(write)changeTask(data);return {items:taskList()};
+    case 'learning/tasks':if(write)changeTask(data);return taskSnapshot(q);
     case 'learning/homework':return homeworkRequest(input,write);
     case 'learning/search':if(!write)return search(input.q);break;
     case 'learning/dictionary':return write?lookup(data):{enabled:true,mode:dictionaryMode,folders:folders()};

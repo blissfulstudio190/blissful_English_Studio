@@ -92,20 +92,20 @@
   /* Anchor to the whole entry row so the picker fits even at 320px. */
   #learningTaskForm { position: relative; }
   #learningTasks #learningTaskDeadlineControl { position: static; }
-  #learningTasks .learning-task-deadline-picker, #learningTaskDeadlineDialog {
+  #learningTasks .task-deadline-picker, #learningTaskDeadlineDialog {
     background: var(--studio-surface);
     border-color: var(--studio-filter-border, #b9c9bf);
   }
-  #learningTasks .learning-task-deadline-picker {
+  #learningTasks .task-deadline-picker {
     box-shadow: 0 4px 14px #28392e1a;
   }
   #learningTaskDeadlineDialog .board-actions { margin-top: 4px; }
   #learningTaskDeadlineDialog .board-actions button { width: auto; padding-inline: 8px; min-height: var(--studio-ui-control); }
 
-  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) {
+  #learningTasks :is(.task-deadline-picker, #learningTaskDeadlineEditForm) {
     grid-template-columns: minmax(0, 1fr);
   }
-  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) label {
+  #learningTasks :is(.task-deadline-picker, #learningTaskDeadlineEditForm) label {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -113,7 +113,7 @@
     gap: 6px;
     margin: 0;
   }
-  #learningTasks :is(.learning-task-deadline-picker, #learningTaskDeadlineEditForm) .check {
+  #learningTasks :is(.task-deadline-picker, #learningTaskDeadlineEditForm) .check {
     flex-wrap: nowrap;
     min-height: var(--studio-ui-control);
   }
