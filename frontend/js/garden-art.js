@@ -11,7 +11,7 @@ function gardenGoal(n,dry){
  if(n<15)return ['Until it grows','leaves',5,15];
  if(n<35)return ['Until it buds','bud',15,35];
  // Opening and full bloom both belong to the blooming milestone.
- if(n<formAt)return ['Until it blooms','blossom',35,formAt];
+ if(n<formAt)return ['Until it blossoms','blossom',35,formAt];
  if(!dry&&n<fruitAt)return ['Until it fruits','fruit',formAt,fruitAt];
  if(n<ripeAt)return ['Until it seeds','seed',dry?formAt:fruitAt,ripeAt];
  return ['Until a seed is buried','buried',ripeAt,100];
